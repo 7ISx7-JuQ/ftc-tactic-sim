@@ -356,5 +356,10 @@ describe('실시간 루프 (명세서 3.6)', () => {
     mc.sampleGamepad(1, pad(undefined, [0]));
     const mt = mc.consumeTick();
     assert(mt.robot1.liftPressed && !mt.robot1.shoot && mt.robot2.shoot && !mt.robot2.liftPressed, 'A = lift on slot 0, shoot on slot 1');
+    // (24-3) 쐐기: 패드 RB / 키보드 E, 누르고 있어도 한 틱만
+    mc.sampleGamepad(0, pad(undefined, [5]));
+    mc.sampleKeyboard(new Set([KEYBOARD_BINDINGS.wedge]));
+    const wt = mc.consumeTick();
+    assert(wt.robot1.wedgePressed && wt.robot2.wedgePressed && !mc.consumeTick().robot1.wedgePressed, 'RB -> R1 wedge, keyboard E -> R2 wedge, one tick only');
   });
 });

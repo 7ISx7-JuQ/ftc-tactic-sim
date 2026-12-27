@@ -12,11 +12,11 @@ import {
   applyRadialDeadzone,
   assignedDevices,
   buildDriveCommand,
-  decodeActionRequest,
   decodeDriveInput,
   driverToField,
   encodeDriveCommand,
   mergeTickControls,
+  parseActionByte,
   quantizeUnit,
   readGamepad,
   readKeyboard,
@@ -77,10 +77,10 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     assert(GAMEPAD_AXES.forward.index === 1 && GAMEPAD_AXES.forward.invert && GAMEPAD_AXES.right.index === 0 && GAMEPAD_AXES.turn.index === 2,
       'axes: left Y (inverted) forward, left X right, right X turn');
     const db = DEFAULT_GAMEPAD_MAPPING.buttons;
-    assert(db.intake === 6 && db.shoot === 7 && db.lift === 0 && db.drop === 1 && !DEFAULT_GAMEPAD_MAPPING.swapSticks,
-      'buttons: LT 6 intake, RT 7 shoot, A 0 lift, B 1 drop (standard mapping, 0-based), sticks not swapped');
-    assert(KEYBOARD_BINDINGS.intake === 'KeyM' && KEYBOARD_BINDINGS.shoot === 'Comma' && KEYBOARD_BINDINGS.lift === 'Period' && KEYBOARD_BINDINGS.drop === 'Slash',
-      'keyboard actions m , . /');
+    assert(db.intake === 6 && db.shoot === 7 && db.lift === 0 && db.drop === 1 && db.wedge === 5 && !DEFAULT_GAMEPAD_MAPPING.swapSticks,
+      'buttons: LT 6 intake, RT 7 shoot, A 0 lift, B 1 drop, RB 5 wedge (standard mapping, 0-based), sticks not swapped');
+    assert(KEYBOARD_BINDINGS.intake === 'KeyM' && KEYBOARD_BINDINGS.shoot === 'Comma' && KEYBOARD_BINDINGS.lift === 'Period' && KEYBOARD_BINDINGS.drop === 'Slash' && KEYBOARD_BINDINGS.wedge === 'KeyE',
+      'keyboard actions m , . / e');
     const r1 = assignedDevices('robot1'), r2 = assignedDevices('robot2');
     assert(r1.gamepadSlots.join() === '0' && !r1.keyboard && r2.gamepadSlots.join() === '1' && r2.keyboard, 'pad0 -> R1, pad1 + keyboard -> R2');
     assert(!assignedDevices('robot2', { ...DEVICE_ASSIGNMENT, keyboard: null }).keyboard, 'keyboard None -> not assigned');
@@ -109,7 +109,9 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     const ab = readGamepad(pad(undefined, { 0: press, 1: press }));
     assert(ab.lift && ab.drop && !ab.intake && !ab.shoot, 'A -> lift, B -> drop');
     const x = readGamepad(pad(undefined, { 2: press, 3: press }));
-    assert(!x.lift && !x.drop, 'X / Y not bound (A = 0, B = 1)');
+    assert(!x.lift && !x.drop && !x.wedge, 'X / Y not bound (A = 0, B = 1)');
+    const rb = readGamepad(pad(undefined, { 5: press }));
+    assert(rb.wedge && !rb.lift && !rb.drop && !rb.intake && !rb.shoot, '(24-3) RB -> wedge only');
     const short = readGamepad({ axes: [], buttons: [] });
     assert(JSON.stringify(short) === JSON.stringify(NEUTRAL_SAMPLE), 'missing axes / buttons -> neutral');
     assert(readGamepad(pad([NaN, Infinity, 0, 0])).forward === 0, 'non-finite axes -> 0');
@@ -121,7 +123,8 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     assert(m.buttons.shoot === 0 && m.buttons.lift === 7 && m.buttons.intake === 6 && m.buttons.drop === 1, 'shoot -> A, lift takes RT (swap)');
     assert(assignGamepadButton(m, 'shoot', 0) === m, 'same button -> unchanged');
     const free = assignGamepadButton(DEFAULT_GAMEPAD_MAPPING, 'drop', 5);
-    assert(free.buttons.drop === 5 && free.buttons.lift === 0, 'unused button (RB) -> just assigned');
+    assert(free.buttons.drop === 5 && free.buttons.wedge === 1 && free.buttons.lift === 0, '(24-3) RB is the wedge -> drop takes RB, wedge takes B (swap)');
+    assert(assignGamepadButton(DEFAULT_GAMEPAD_MAPPING, 'drop', 3).buttons.wedge === 5, 'unused button (Y) -> just assigned');
     const a = readGamepad(pad(undefined, { 0: press }), m);
     assert(a.shoot && !a.lift, 'A -> shoot with the edited mapping');
     const rt = readGamepad(pad(undefined, { 7: { pressed: true, value: 1 } }), m);
@@ -142,8 +145,8 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     assert(near(diag.forward, Math.SQRT1_2) && near(diag.right, Math.SQRT1_2), 'W + D -> diagonal normalized to magnitude 1');
     assert(kb(k.forward, k.backward).forward === 0, 'W + S cancel');
     assert(kb(k.turnRight).turn === 1 && kb(k.turnLeft).turn === -1 && kb(k.turnLeft, k.turnRight).turn === 0, 'arrows -> turn');
-    const act = kb(k.intake, k.shoot, k.lift, k.drop);
-    assert(act.intake && act.shoot && act.lift && act.drop, 'm , . / -> intake shoot lift drop');
+    const act = kb(k.intake, k.shoot, k.lift, k.drop, k.wedge);
+    assert(act.intake && act.shoot && act.lift && act.drop && act.wedge, 'm , . / e -> intake shoot lift drop wedge');
     assert(JSON.stringify(kb('KeyQ', 'Space')) === JSON.stringify(NEUTRAL_SAMPLE), 'unbound keys ignored');
   });
 
@@ -168,6 +171,13 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     t.sample(sample({ lift: false }));
     t.sample(sample({ lift: true }));
     assert(t.consume().liftPressed, 'release + press again -> next toggle');
+    // (24-3) 쐐기도 같은 토글: 짧은 탭 1번, 누르고 있어도 1번, 다시 누르면 다음 1번
+    const w = new ControlLatch();
+    w.sample(sample({ wedge: true }));
+    w.sample(sample());
+    assert(w.consume().wedgePressed && !w.consume().wedgePressed, 'sub-tick wedge tap -> exactly one toggle');
+    w.sample(sample({ wedge: true }));
+    assert(w.consume().wedgePressed && !w.consume().wedgePressed, 'holding the wedge button does not repeat');
     // 한 프레임에 여러 틱 소비: 에지는 첫 틱에만
     const m = new ControlLatch();
     m.sample(sample({ drop: true }));
@@ -190,7 +200,8 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
   it('E. 장치 합성 (R2 = 패드 1 + 키보드)', () => {
     const m = mergeTickControls([tick({ forward: 0.3, right: -0.9, turn: 0.2 }), tick({ forward: -0.6, right: 0.5, shoot: true, liftPressed: true })]);
     assert(m.forward === -0.6 && m.right === -0.9 && m.turn === 0.2, 'axes: larger magnitude per channel');
-    assert(m.shoot && m.liftPressed && !m.intake && !m.drop, 'buttons / toggle edges OR');
+    assert(m.shoot && m.liftPressed && !m.intake && !m.drop && !m.wedgePressed, 'buttons / toggle edges OR');
+    assert(mergeTickControls([tick(), tick({ wedgePressed: true })]).wedgePressed, '(24-3) wedge edge OR');
     assert(JSON.stringify(mergeTickControls([])) === JSON.stringify(NEUTRAL_TICK), 'no devices -> neutral');
     // 합성 후 단위원 초과(패드 오른쪽 1 + 키보드 전진 1) → 필드 속도 크기 1로 제한
     const f = driverToField(1, 1, RED, 0);
@@ -243,9 +254,18 @@ describe('입력 계층 순수 변환 (명세서 3.6)', () => {
     assert(quantizeUnit(1) === 127 && quantizeUnit(-1) === -127 && quantizeUnit(0) === 0, 'full scale ±127');
     assert(quantizeUnit(0.5) === 64 && quantizeUnit(-0.5) === -64, 'sign-symmetric rounding (0.5 * 127 = 63.5 -> ±64)');
     assert(quantizeUnit(2) === 127 && quantizeUnit(-3) === -127 && quantizeUnit(NaN) === 0 && Object.is(quantizeUnit(-0.001), 0), 'clamp / non-finite / no negative zero');
-    for (const a of ACTION_CODES) assert(decodeActionRequest(encodeDriveCommand({ ux: 0, uy: 0, uw: 0, request: a })[3]) === a, `action ${a} round-trip`);
+    for (const a of ACTION_CODES) assert(parseActionByte(encodeDriveCommand({ ux: 0, uy: 0, uw: 0, request: a })[3])?.request === a, `action ${a} round-trip`);
     assert(ACTION_CODES.join() === 'IDLE,INTAKING,SHOOTING,FLOWER_SETUP,FLOWER_DROPPING', 'action codes 0..4 fixed');
-    assert(decodeActionRequest(9) === 'IDLE' && decodeActionRequest(-1) === 'IDLE', 'unknown action code -> IDLE');
+    // (24-3) 쐐기 누름 = 비트 8: 유효 값 0 ~ 4, 8 ~ 12. 그 밖(음수 포함)은 IDLE이고 쐐기도 누르지 않음
+    ACTION_CODES.forEach((request, code) => {
+      expect(encodeDriveCommand({ ux: 0, uy: 0, uw: 0, request, wedgeToggle: true })).toEqual([0, 0, 0, code + 8]);
+      expect(decodeDriveInput([0, 0, 0, code + 8], 0, C2)).toMatchObject({ actionState: request, wedgeToggle: true });
+      expect(decodeDriveInput([0, 0, 0, code], 0, C2)).not.toHaveProperty('wedgeToggle');
+    });
+    for (const byte of [5, 7, 13, 16, 24, 127, -1, -8, -128, NaN]) {
+      expect(parseActionByte(byte), `byte ${byte}`).toBeNull();
+      expect(decodeDriveInput([0, 0, 0, byte], 0, C2)).toEqual({ targetVx: 0, targetVy: 0, targetOmega: 0, actionState: 'IDLE' });
+    }
     const enc = encodeDriveCommand({ ux: 1, uy: -0.5, uw: 0.25, request: 'SHOOTING' });
     const dec = decodeDriveInput(enc, 0, C2);
     assert(dec.targetVx === 60 && near(dec.targetVy, (-64 / 127) * 60) && near(dec.targetOmega, (32 / 127) * 4) && dec.actionState === 'SHOOTING', 'decode scales by maxSpeed / maxTurnRate');

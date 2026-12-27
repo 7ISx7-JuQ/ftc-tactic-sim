@@ -31,7 +31,7 @@ const custom: UiSettings = {
   defaultView: 'AUDIENCE',
   renderOptions: { aimGuide: true, muzzleMark: true, intakeProgress: false, hitProbability: true, flightTrail: false, flightResult: true, robotPath: true },
   devices: { gamepads: { 0: 'robot2', 1: null }, keyboard: null },
-  gamepadMappings: { 0: { buttons: { intake: 4, shoot: 5, lift: 2, drop: 3 }, swapSticks: true }, 1: DEFAULT_GAMEPAD_MAPPING },
+  gamepadMappings: { 0: { buttons: { intake: 4, shoot: 5, lift: 2, drop: 3, wedge: 6 }, swapSticks: true }, 1: DEFAULT_GAMEPAD_MAPPING },
   driveModes: { robot1: 'ROBOT', robot2: 'FIELD' },
   smoothMotion: false,
 };
@@ -96,9 +96,17 @@ describe('SETTINGS / 자동 보관 (09-8b)', () => {
     // 18-3: 매핑은 슬롯별, 버튼별 틀린 값만 기본값 / 그래서 겹치면 버튼 전체 기본값, 없으면 기본 매핑
     const mappingsOf = (gamepadMappings: unknown) => parseStoredConfig(JSON.stringify({ version: SETTINGS_VERSION, settings: { ...custom, gamepadMappings } }), defaults).settings.gamepadMappings;
     expect(mappingsOf(undefined)).toEqual(DEFAULT_SETTINGS.gamepadMappings);
-    expect(mappingsOf({ 0: { buttons: { intake: 4, shoot: 5, lift: 2, drop: 'x' }, swapSticks: 'yes' } })[0]).toEqual({ buttons: { intake: 4, shoot: 5, lift: 2, drop: 1 }, swapSticks: false });
+    expect(mappingsOf({ 0: { buttons: { intake: 4, shoot: 5, lift: 2, drop: 'x' }, swapSticks: 'yes' } })[0]).toEqual({ buttons: { intake: 4, shoot: 5, lift: 2, drop: 1, wedge: 0 }, swapSticks: false });
     expect(mappingsOf({ 0: { buttons: { intake: 4, shoot: 5, lift: 1, drop: 99 } } })[0].buttons).toEqual(DEFAULT_GAMEPAD_MAPPING.buttons); // 99 → 기본 1 = 리프트와 겹침
-    expect(mappingsOf({ 1: { buttons: { intake: 7, shoot: 6, lift: 1, drop: 0 }, swapSticks: true } })).toEqual({ 0: DEFAULT_GAMEPAD_MAPPING, 1: { buttons: { intake: 7, shoot: 6, lift: 1, drop: 0 }, swapSticks: true } });
+    expect(mappingsOf({ 1: { buttons: { intake: 7, shoot: 6, lift: 1, drop: 0 }, swapSticks: true } })).toEqual({ 0: DEFAULT_GAMEPAD_MAPPING, 1: { buttons: { intake: 7, shoot: 6, lift: 1, drop: 0, wedge: 5 }, swapSticks: true } });
+    // 24-3: 쐐기 버튼이 없는 이전 설정은 나머지 4개를 지키고 쐐기만 RB → LB → 남은 가장 낮은 인덱스
+    const wedgeOf = (buttons: object) => mappingsOf({ 0: { buttons } })[0].buttons;
+    expect(wedgeOf({ intake: 6, shoot: 7, lift: 0, drop: 1 })).toEqual(DEFAULT_GAMEPAD_MAPPING.buttons);
+    expect(wedgeOf({ intake: 5, shoot: 7, lift: 0, drop: 1 })).toEqual({ intake: 5, shoot: 7, lift: 0, drop: 1, wedge: 4 });
+    expect(wedgeOf({ intake: 5, shoot: 4, lift: 0, drop: 1 })).toEqual({ intake: 5, shoot: 4, lift: 0, drop: 1, wedge: 2 });
+    // 항목이 있으면 다른 버튼과 같은 규칙: 틀린 값 = 기본 RB, 겹치면 버튼 전체 기본값
+    expect(wedgeOf({ intake: 4, shoot: 7, lift: 0, drop: 1, wedge: 'x' })).toEqual({ intake: 4, shoot: 7, lift: 0, drop: 1, wedge: 5 });
+    expect(wedgeOf({ intake: 4, shoot: 7, lift: 0, drop: 1, wedge: 4 })).toEqual(DEFAULT_GAMEPAD_MAPPING.buttons);
     expect(partial.settings.smoothMotion).toBe(false); // 저장한 값(끔) 유지
     // 17-1a: 이전에 저장한 설정(항목 없음) / 형식 오류 → 부드러운 움직임만 기본값(켜짐, 17-1b), 다른 항목은 보존 (SETTINGS_VERSION 그대로)
     const older: Partial<UiSettings> = { ...custom };

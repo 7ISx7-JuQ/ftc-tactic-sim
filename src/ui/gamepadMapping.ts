@@ -38,5 +38,6 @@ export function mappingLabels(mappings: GamepadMappings): Record<ControlButton |
     shoot: both(m => name(m, 'shoot')),
     lift: both(m => name(m, 'lift')),
     drop: both(m => name(m, 'drop')),
+    wedge: both(m => name(m, 'wedge')),
   };
 }

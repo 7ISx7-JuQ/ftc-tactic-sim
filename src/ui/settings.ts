@@ -54,12 +54,22 @@ const toMode = (v: unknown): DriveMode => (v === 'ROBOT' ? 'ROBOT' : v === 'FIEL
 const toBool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
 const toTarget = (v: unknown, fallback: RobotId | null): RobotId | null => (v === 'robot1' || v === 'robot2' || v === null ? v : fallback);
 
-/** 게임패드 매핑 한 슬롯 (18-3): 버튼별로 틀린 인덱스는 그 버튼만 기본값, 그래도 겹치면 버튼 전체 기본값, 스틱 좌우 바꾸기는 불리언 */
+/** 쐐기 버튼이 없는 이전 설정 (24-3 전)에 줄 버튼: RB → LB → 남은 가장 낮은 인덱스 (이미 쓰는 버튼은 건드리지 않음) */
+function freeWedgeButton(used: readonly number[]): number {
+  const order = [DEFAULT_GAMEPAD_MAPPING.buttons.wedge, 4, ...Array.from({ length: MAX_GAMEPAD_BUTTON_INDEX + 1 }, (_, i) => i)];
+  return order.find(i => !used.includes(i))!;
+}
+
+/**
+ * 게임패드 매핑 한 슬롯 (18-3): 버튼별로 틀린 인덱스는 그 버튼만 기본값, 그래도 겹치면 버튼 전체 기본값, 스틱 좌우 바꾸기는 불리언.
+ * 쐐기 버튼 항목이 없으면(24-3 전에 보관한 설정) 나머지 4개를 지키고 쐐기만 빈 버튼으로 채운다
+ */
 function toMapping(raw: unknown): GamepadMapping {
   const r = isRecord(raw) ? raw : {};
   const b = isRecord(r.buttons) ? r.buttons : {};
   const valid = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_GAMEPAD_BUTTON_INDEX;
   const buttons = Object.fromEntries(CONTROL_BUTTONS.map(k => [k, valid(b[k]) ? b[k] : DEFAULT_GAMEPAD_MAPPING.buttons[k]])) as Record<ControlButton, number>;
+  if (b.wedge === undefined) buttons.wedge = freeWedgeButton(CONTROL_BUTTONS.filter(k => k !== 'wedge').map(k => buttons[k]));
   const distinct = new Set(Object.values(buttons)).size === CONTROL_BUTTONS.length;
   return { buttons: distinct ? buttons : DEFAULT_GAMEPAD_MAPPING.buttons, swapSticks: toBool(r.swapSticks, DEFAULT_GAMEPAD_MAPPING.swapSticks) };
 }

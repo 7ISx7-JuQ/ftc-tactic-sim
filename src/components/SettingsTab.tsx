@@ -97,6 +97,7 @@ export default function SettingsTab({
     [keyCodeLabel(KEYBOARD_BINDINGS.shoot), 'settings.keys.shoot'],
     [keyCodeLabel(KEYBOARD_BINDINGS.lift), 'settings.keys.lift'],
     [keyCodeLabel(KEYBOARD_BINDINGS.drop), 'settings.keys.drop'],
+    [keyCodeLabel(KEYBOARD_BINDINGS.wedge), 'settings.keys.wedge'],
     ['Space', 'settings.keys.pause'],
     ['← →', 'settings.keys.stepTick'],
     ['Shift + ← →', 'settings.keys.stepSecond'],

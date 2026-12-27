@@ -9,8 +9,8 @@ export type RobotId = 'robot1' | 'robot2';
 // 드라이버 조작 모드: FIELD = 드라이버(아군 벽) 기준, ROBOT = 로봇 헤딩 기준
 export type DriveMode = 'FIELD' | 'ROBOT';
 
-// 논리 버튼: 흡입(유지) / 발사(유지) / 리프트 올림·내림(토글) / 투입(유지)
-export type ControlButton = 'intake' | 'shoot' | 'lift' | 'drop';
+// 논리 버튼: 흡입(유지) / 발사(유지) / 리프트 올림·내림(토글) / 투입(유지) / 쐐기 펴기·접기(토글, 24-3)
+export type ControlButton = 'intake' | 'shoot' | 'lift' | 'drop' | 'wedge';
 
 export interface GamepadAxisBinding {
   index: number;   // Gamepad.axes 인덱스
@@ -38,7 +38,7 @@ export interface GamepadMapping {
   readonly buttons: Readonly<Record<ControlButton, number>>;
   readonly swapSticks: boolean;
 }
-export const CONTROL_BUTTONS: readonly ControlButton[] = ['intake', 'shoot', 'lift', 'drop'];
+export const CONTROL_BUTTONS: readonly ControlButton[] = ['intake', 'shoot', 'lift', 'drop', 'wedge'];
 export const MAX_GAMEPAD_BUTTON_INDEX = 31; // 지정할 수 있는 버튼 인덱스 상한 (표준 배열은 0 ~ 16)
 
 export const DEFAULT_GAMEPAD_MAPPING: GamepadMapping = {
@@ -47,6 +47,7 @@ export const DEFAULT_GAMEPAD_MAPPING: GamepadMapping = {
     shoot: 7,  // RT: 누르는 동안 SHOOTING
     lift: 0,   // A: 누를 때마다 리프트 올림 / 내림 토글
     drop: 1,   // B: 누르는 동안 FLOWER_DROPPING (리프트가 올라가 있을 때만)
+    wedge: 5,  // RB: 누를 때마다 쐐기 펴기 / 접기 토글 (쐐기 있는 로봇만, 24-3)
   },
   swapSticks: false,
 };
@@ -82,6 +83,7 @@ export const KEYBOARD_BINDINGS = {
   shoot: 'Comma',
   lift: 'Period',
   drop: 'Slash',
+  wedge: 'KeyE',
 } as const;
 
 // 키보드 주행 기본값: true면 기본 배정에서 키보드 → R2, false면 키보드 배정 없음

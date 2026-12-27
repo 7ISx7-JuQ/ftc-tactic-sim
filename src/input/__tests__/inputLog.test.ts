@@ -38,6 +38,7 @@ const script = (t: number, seed: number): TickControls => ({
   shoot: t % 400 >= 200 && t % 400 < 230,
   drop: t % 500 > 300 && t % 500 < 320,
   liftPressed: t % 500 === 250 || t % 500 === 340,
+  wedgePressed: t % 300 === 120 || t % 700 === 10,
 });
 const both = (t: number, s1: number, s2: number): Record<RobotId, TickControls> => ({ robot1: script(t, s1), robot2: script(t, s2) });
 const frameJSON = (e: SimulationEngine, t: number) => JSON.stringify(e.getFrame(t));
@@ -301,5 +302,46 @@ describe('입력 로그 / 입력 출처 / 녹화 덧입히기 (명세서 3.6)', 
     m.restore(empty);
     assert(m.logs.robot1.length === 0 && m.applied.robot2.length === 0, 'restore an empty branch');
   }, TEST_TIMEOUT_MS);
-});
 
+  it('I. 쐐기 버튼 (24-3): 누른 틱에만 비트 8 기록, 쐐기 없는 로봇은 기록 안 함, 재생 = 원래 경기, 되감아 덧입히기', () => {
+    const wedge = { wedgeZones: [{ side: 'FRONT' as const, offset: 0, width: 6, depth: 4 }] };
+    const wedgeEng = () => new SimulationEngine({ ...C1, ...wedge }, C2, fixedRateShotJudge(0.6), 'RED', { allianceColor: 'RED' });
+    const e = wedgeEng();
+    const m = new MatchInputs();
+    // R1(쐐기 있음) / R2(쐐기 없음) 모두 3틱째에 누름 + 줍기, 40틱째에 줍기 없이 누름
+    const play = (engine: SimulationEngine, hub: MatchInputs, until: number) => {
+      while (engine.currentTick < until) {
+        const c = tick({ intake: engine.currentTick < 20, wedgePressed: engine.currentTick === 3 || engine.currentTick === 40 });
+        hub.step(engine, { robot1: c, robot2: c });
+      }
+    };
+    play(e, m, 60);
+    const actions = (hub: MatchInputs, r: RobotId) => Array.from({ length: hub.applied[r].length }, (_, t) => record(hub, r, t)[3]);
+    expect(actions(m, 'robot1')).toEqual(Array.from({ length: 60 }, (_, t) => (t === 3 ? 9 : t === 40 ? 8 : t < 20 ? 1 : 0)));
+    expect(actions(m, 'robot2')).toEqual(Array.from({ length: 60 }, (_, t) => (t < 20 ? 1 : 0)));
+    expect(logBytes(m, 'robot1')).toEqual(Array.from(appliedBytes(m, 'robot1')));
+    expect([3, 4, 28, 40, 41].map(t => e.getFrame(t)!.r1.wedgeTimer)).toEqual([null, expect.closeTo(0.48, 9), 0, 0, null]);
+    // 버튼을 누르지 않은 경기와 R2 기록이 같음
+    const quiet = new MatchInputs();
+    const q = eng();
+    while (q.currentTick < 60) quiet.step(q, { robot2: tick({ intake: q.currentTick < 20 }) });
+    expect(Array.from(appliedBytes(quiet, 'robot2'))).toEqual(Array.from(appliedBytes(m, 'robot2')));
+
+    // 적용 입력 기록 재생
+    const again = wedgeEng();
+    const replay = createInputRecordProvider({ robot1: appliedBytes(m, 'robot1'), robot2: appliedBytes(m, 'robot2') });
+    while (again.currentTick < 60) {
+      const c = replay(again.currentTick, again)!;
+      again.step(c.r1, c.r2);
+    }
+    expect(JSON.stringify(again.timeline)).toBe(JSON.stringify(e.timeline));
+
+    // 펴는 중(10틱)으로 되감아 R1 REPLAY / R2 LIVE: R1의 쐐기는 원래 경기와 같음
+    const wedgeOf = () => e.timeline.map(f => f.r1.wedgeTimer);
+    const before = wedgeOf();
+    e.scrubTo(10);
+    m.sources.robot1 = 'REPLAY';
+    while (e.currentTick < 60) m.step(e, { robot2: tick({ forward: 1 }) });
+    expect(wedgeOf()).toEqual(before);
+  });
+});

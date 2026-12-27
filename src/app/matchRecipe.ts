@@ -12,7 +12,7 @@ import type { CheckpointComparison } from '../core/checksum';
 import { DEFAULT_RNG_SEED, ENGINE_VERSION, MATCH_TICKS } from '../core/simulationEngine';
 import { MAX_BRANCHES, normalizeName } from './branchTree';
 import type { DeepReadonly, RPState, ScenarioConfig, TimelineFrame } from '../core/types';
-import { ACTION_CODES } from '../input/controls';
+import { parseActionByte } from '../input/controls';
 import type { RobotId } from '../input/inputConfig';
 import { LOG_RECORD_BYTES } from '../input/inputLog';
 import type { MatchInputs } from '../input/inputLog';
@@ -138,7 +138,7 @@ export function decodeInputRecord(text: unknown, ticks = MATCH_TICKS): Int8Array
     const n = bytes[i] | (bytes[i + 1] << 8);
     if (n < 1 || t + n > ticks) return null;
     const rec = Array.from(bytes.subarray(i + 2, i + RUN_BYTES), b => (b << 24) >> 24); // uint8 → int8
-    if (rec.slice(0, 3).some(q => q < -QUANT_MAX) || rec[3] < 0 || rec[3] >= ACTION_CODES.length) return null;
+    if (rec.slice(0, 3).some(q => q < -QUANT_MAX) || !parseActionByte(rec[3])) return null;
     for (let k = 0; k < n; k++) out.set(rec, (t + k) * LOG_RECORD_BYTES);
     t += n;
   }

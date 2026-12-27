@@ -49,6 +49,7 @@ const script = (t: number, seed: number): TickControls => ({
   shoot: t % 400 >= 200 && t % 400 < 230,
   drop: t % 500 > 300 && t % 500 < 320,
   liftPressed: t % 500 === 250 || t % 500 === 340,
+  wedgePressed: t % 300 === 120,
 });
 
 // 녹화 덧입히기 + REPLAY → NONE 전환이 들어간 경기 (녹화 로그만으로는 재현 불가, 3.9항)
@@ -130,6 +131,9 @@ describe('저장 레시피 (10-3)', () => {
     expect(decodeInputRecord(bytes([[0, 0, 0, 0, 0, 0], [0x70, 0x17, 0, 0, 0, 0]]))).toBeNull(); // 반복 0
     expect(decodeInputRecord(bytes([[0x70, 0x17, -128, 0, 0, 0]]))).toBeNull();           // q = −128
     expect(decodeInputRecord(bytes([[0x70, 0x17, 0, 0, 0, 5]]))).toBeNull();              // 행동 코드 5
+    // (24-3) 쐐기 누름 비트 8: 8 ~ 12는 유효, 13 이상 / 음수는 아님
+    for (const a of [8, 9, 12]) expect(decodeInputRecord(bytes([[0x70, 0x17, 0, 0, 0, a]]))?.[3]).toBe(a);
+    for (const a of [7, 13, 16, -1, -8]) expect(decodeInputRecord(bytes([[0x70, 0x17, 0, 0, 0, a]]))).toBeNull();
   });
 
   it('B. 체크섬: FNV-1a 32비트 / 체크포인트 121개 / 비교 결과', () => {
@@ -367,6 +371,36 @@ describe('저장 레시피 (10-3)', () => {
     // 형식은 맞고 범위 밖 = 설정 검증
     expect(error(edit(['setup.robot1.config.wedgeDeployDelay', 6000]))).toMatchObject({ code: 'INVALID_SETUP', issues: ['FIELD_wedgeDeployDelay'] });
     expect(error(edit(['setup.robot1.config.wedgeZones', [{ ...zone, depth: 13 }]]))).toMatchObject({ code: 'INVALID_SETUP', issues: ['FIELD_wedgeZone.0.depth'] });
+  }, TEST_TIMEOUT_MS);
+
+  it('G-4. (24-3) 쐐기를 펴고 접은 경기: 저장 → 해석 → 재계산이 체크포인트 · 결과까지 같음, 쐐기 없는 로봇의 기록은 버튼과 무관', () => {
+    const play = (withWedge: boolean, press: boolean) => {
+      const robot1 = { ...values.robot1, config: { ...values.robot1.config, wedgeZones: withWedge ? [{ side: 'FRONT' as const, offset: 0, width: 6, depth: 4 }] : [] } };
+      const v: DraftValues = { ...values, robot1 };
+      const engine = engineFor(v);
+      const inputs = new MatchInputs();
+      while (engine.currentTick < 1500) {
+        const t = engine.currentTick;
+        inputs.step(engine, { robot1: { ...script(t, 0), wedgePressed: press && t % 300 === 120 }, robot2: script(t, 3) });
+      }
+      const root: RecipeBranchSource = { number: 1, parent: null, forkTick: 0, name: 'Main', inputs: appliedInputRecords(inputs), record: timelineRecord(engine.timeline) };
+      return { engine, text: serializeMatchRecipe(buildMatchRecipe({ setup: v, branches: [root], current: 1, nextNumber: 2, createdAt: new Date(2026, 11, 28) })) };
+    };
+    const { engine, text } = play(true, true);
+    expect(new Set(engine.timeline.map(f => (f.r1.wedgeTimer === null ? 'closed' : f.r1.wedgeTimer === 0 ? 'open' : 'moving')))).toEqual(new Set(['closed', 'open', 'moving']));
+    const file = parse(text);
+    if (!file.ok) throw new Error(file.error.code);
+    expect(file.warnings).toEqual([]);
+    const again = engineFor(file.recipe.setup);
+    const replay = createInputRecordProvider(branchInputRecords(file.recipe, 1)!);
+    while (again.currentTick < 1500) {
+      const c = replay(again.currentTick, again)!;
+      again.step(c.r1, c.r2);
+    }
+    expect(timelineCheckpoints(again.timeline)).toEqual(file.recipe.branches[0].checksums);
+    expect(again.timeline.map(f => f.r1.wedgeTimer)).toEqual(engine.timeline.map(f => f.r1.wedgeTimer));
+    // 쐐기 없는 로봇: 버튼을 눌러도 파일이 글자까지 같음 (이전 앱도 읽을 수 있음)
+    expect(play(false, true).text).toBe(play(false, false).text);
   }, TEST_TIMEOUT_MS);
 
   it('H. (14-1a) 엔진 버전 1 파일의 BLUE 시나리오: 없는 시작 자세 = v1 BLUE 기본값(로봇 위치 유지), 지금 버전 파일은 그대로', () => {

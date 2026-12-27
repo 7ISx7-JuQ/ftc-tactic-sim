@@ -12,7 +12,7 @@ import type { EncodedDriveInput, TickControls } from './controls';
 import { DEFAULT_DRIVE_MODE } from './inputConfig';
 import type { DriveMode, RobotId } from './inputConfig';
 
-export const LOG_RECORD_BYTES = 4; // [qx, qy, qω, action]
+export const LOG_RECORD_BYTES = 4; // [qx, qy, qω, action] (action = 행동 코드 + 쐐기 누름 비트, 24-3)
 
 // LIVE: 장치 입력을 기록하며 엔진에 넣음 / REPLAY: 로그 재생 / NONE: 0 입력 + IDLE (기록 없음)
 export type InputSource = 'LIVE' | 'REPLAY' | 'NONE';

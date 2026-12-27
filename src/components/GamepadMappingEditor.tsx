@@ -1,4 +1,4 @@
-// 게임패드 버튼 매핑 편집 (명세서 3.8 SETTINGS 탭 장치 — 버튼 매핑, 18-3): 슬롯 하나의 동작 4개 + 스틱 좌우 바꾸기 + DEFAULT.
+// 게임패드 버튼 매핑 편집 (명세서 3.8 SETTINGS 탭 장치 — 버튼 매핑, 18-3): 슬롯 하나의 동작 5개 + 스틱 좌우 바꾸기 + DEFAULT.
 // SET을 누르면 그 슬롯 패드를 requestAnimationFrame으로 폴링해 새로 눌린 첫 버튼을 지정한다 (이미 쓰는 버튼이면 서로 자리 바꾸기).
 // 다시 누르기 / Esc / 다른 동작 SET으로 취소. config 창은 진행 중에 열 수 없으므로 지정 중 누른 버튼이 로봇을 움직이지 않는다.
 import { useEffect, useRef, useState } from 'react';

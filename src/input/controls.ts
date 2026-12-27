@@ -8,6 +8,7 @@
 import type { RobotDriveInput } from '../core/simulationEngine';
 import type { ActionRequest, RobotConfig, RobotState } from '../core/types';
 import {
+  CONTROL_BUTTONS,
   DEADZONE_LEFT,
   DEADZONE_RIGHT_X,
   DEVICE_ASSIGNMENT,
@@ -34,6 +35,7 @@ export interface ControlSample {
   shoot: boolean;
   lift: boolean;
   drop: boolean;
+  wedge: boolean;
 }
 
 // 틱 1개에 쓰는 조작 (탭 래치 적용 후)
@@ -45,6 +47,7 @@ export interface TickControls {
   shoot: boolean;
   drop: boolean;
   liftPressed: boolean; // 토글형: 직전 틱 이후 눌림 에지 1회 이상
+  wedgePressed: boolean; // 토글형 (24-3)
 }
 
 // Gamepad API 객체의 필요한 부분만 (DOM Gamepad가 구조적으로 만족)
@@ -64,23 +67,24 @@ export interface DriveCommand {
   uy: number; // targetVy / maxSpeed
   uw: number; // targetOmega / maxTurnRate
   request: ActionRequest;
+  wedgeToggle?: boolean; // 이 틱에 쐐기 버튼을 누름 (24-3, 쐐기 있는 로봇만)
 }
 
 // 8비트 부호화 결과: [qx, qy, qω, action] (로봇별 틱당 4바이트)
 export type EncodedDriveInput = readonly [number, number, number, number];
 
 export const NEUTRAL_SAMPLE: Readonly<ControlSample> = {
-  forward: 0, right: 0, turn: 0, intake: false, shoot: false, lift: false, drop: false,
+  forward: 0, right: 0, turn: 0, intake: false, shoot: false, lift: false, drop: false, wedge: false,
 };
 
 export const NEUTRAL_TICK: Readonly<TickControls> = {
-  forward: 0, right: 0, turn: 0, intake: false, shoot: false, drop: false, liftPressed: false,
+  forward: 0, right: 0, turn: 0, intake: false, shoot: false, drop: false, liftPressed: false, wedgePressed: false,
 };
-
-const CONTROL_BUTTONS: readonly ControlButton[] = ['intake', 'shoot', 'lift', 'drop'];
 
 // 부호화 행동 코드 (인덱스 = 코드). 저장 형식이므로 순서를 바꾸지 말 것
 export const ACTION_CODES: readonly ActionRequest[] = ['IDLE', 'INTAKING', 'SHOOTING', 'FLOWER_SETUP', 'FLOWER_DROPPING'];
+// 행동 바이트 = 행동 코드 + 쐐기 버튼을 누른 틱이면 이 비트 (24-3, 예: 줍기 1 + 8 = 9). 저장 형식이므로 값을 바꾸지 말 것
+export const WEDGE_TOGGLE_BIT = 8;
 
 function finiteOr0(v: number | undefined): number {
   return v !== undefined && Number.isFinite(v) ? v : 0;
@@ -140,6 +144,7 @@ export function readGamepad(pad: GamepadSnapshot, mapping: GamepadMapping = DEFA
     shoot: button('shoot'),
     lift: button('lift'),
     drop: button('drop'),
+    wedge: button('wedge'),
   };
 }
 
@@ -162,6 +167,7 @@ export function readKeyboard(down: ReadonlySet<string>): ControlSample {
     shoot: down.has(k.shoot),
     lift: down.has(k.lift),
     drop: down.has(k.drop),
+    wedge: down.has(k.wedge),
   };
 }
 
@@ -171,9 +177,11 @@ export function readKeyboard(down: ReadonlySet<string>): ControlSample {
 
 // 원시 입력이 바뀔 때마다 sample()(게임패드 폴링 / 키 이벤트), 틱을 소비할 때 consume().
 // 20 ms 안에 눌렀다 뗀 입력도 다음 틱에 1회 반영되고, 한 프레임에 여러 틱을 소비하면 에지는 첫 틱에만 적용된다.
+const noEdges = (): Record<ControlButton, boolean> => ({ intake: false, shoot: false, lift: false, drop: false, wedge: false });
+
 export class ControlLatch {
   private level: ControlSample = { ...NEUTRAL_SAMPLE };
-  private edges: Record<ControlButton, boolean> = { intake: false, shoot: false, lift: false, drop: false };
+  private edges = noEdges();
 
   sample(next: ControlSample): void {
     for (const b of CONTROL_BUTTONS) {
@@ -192,15 +200,16 @@ export class ControlLatch {
       shoot: level.shoot || edges.shoot,
       drop: level.drop || edges.drop,
       liftPressed: edges.lift,
+      wedgePressed: edges.wedge,
     };
-    this.edges = { intake: false, shoot: false, lift: false, drop: false };
+    this.edges = noEdges();
     return tick;
   }
 
   // 일시정지 / 포커스 소실: 키 상태와 누적 에지를 모두 버림 (뗀 이벤트 유실로 눌린 채 남는 것 방지)
   reset(): void {
     this.level = { ...NEUTRAL_SAMPLE };
-    this.edges = { intake: false, shoot: false, lift: false, drop: false };
+    this.edges = noEdges();
   }
 }
 
@@ -225,6 +234,7 @@ export function mergeTickControls(list: readonly TickControls[]): TickControls {
     shoot: list.some(c => c.shoot),
     drop: list.some(c => c.drop),
     liftPressed: list.some(c => c.liftPressed),
+    wedgePressed: list.some(c => c.wedgePressed),
   };
 }
 
@@ -288,14 +298,16 @@ export function resolveActionRequest(prev: RobotState['actionState'], c: TickCon
   }
 }
 
-// 틱 조작 + 직전 로봇 상태 → 조작 명령 (부호화 전)
+// 틱 조작 + 직전 로봇 상태 → 조작 명령 (부호화 전).
+// 쐐기 없는 로봇(프레임에 wedgeTimer 항목이 없음, 명세서 2.6.3)이면 쐐기 버튼을 버린다 — 기록하면 쐐기와 무관한 경기 파일까지 이전 앱이 거부함
 export function buildDriveCommand(
   c: TickControls,
-  robot: Pick<RobotState, 'actionState' | 'heading'>,
+  robot: Pick<RobotState, 'actionState' | 'heading' | 'wedgeTimer'>,
   settings: DriverSettings,
 ): DriveCommand {
   const { ux, uy } = driverToField(c.forward, c.right, settings, robot.heading);
-  return { ux, uy, uw: clampUnit(c.turn), request: resolveActionRequest(robot.actionState, c) };
+  const wedgeToggle = c.wedgePressed && robot.wedgeTimer !== undefined;
+  return { ux, uy, uw: clampUnit(c.turn), request: resolveActionRequest(robot.actionState, c), wedgeToggle };
 }
 
 // ============================================================
@@ -314,13 +326,15 @@ export function encodeActionRequest(request: ActionRequest): number {
   return code >= 0 ? code : 0;
 }
 
-// 알 수 없는 코드는 IDLE
-export function decodeActionRequest(code: number): ActionRequest {
-  return ACTION_CODES[code] ?? 'IDLE';
+/** 행동 바이트 → 행동 요청 + 쐐기 누름 (24-3). 유효 값 0 ~ 4, 8 ~ 12, 그 밖은 null */
+export function parseActionByte(byte: number): { request: ActionRequest; wedgeToggle: boolean } | null {
+  const wedgeToggle = byte >= WEDGE_TOGGLE_BIT;
+  const request = ACTION_CODES[wedgeToggle ? byte - WEDGE_TOGGLE_BIT : byte];
+  return request ? { request, wedgeToggle } : null;
 }
 
 export function encodeDriveCommand(cmd: DriveCommand): EncodedDriveInput {
-  return [quantizeUnit(cmd.ux), quantizeUnit(cmd.uy), quantizeUnit(cmd.uw), encodeActionRequest(cmd.request)];
+  return [quantizeUnit(cmd.ux), quantizeUnit(cmd.uy), quantizeUnit(cmd.uw), encodeActionRequest(cmd.request) + (cmd.wedgeToggle ? WEDGE_TOGGLE_BIT : 0)];
 }
 
 // 엔진 입력 = 복호화 값. 실시간 입력도 부호화 → 복호화를 거치므로 로그 재생과 비트 단위로 같다.
@@ -330,11 +344,13 @@ export function decodeDriveInput(
   offset: number,
   config: Pick<RobotConfig, 'maxSpeed' | 'maxTurnRate'>,
 ): RobotDriveInput {
+  const action = parseActionByte(bytes[offset + 3]); // 알 수 없는 값은 IDLE
   const q = (i: number) => Math.max(-QUANT_MAX, Math.min(QUANT_MAX, finiteOr0(bytes[offset + i])));
   return {
     targetVx: (q(0) / QUANT_MAX) * config.maxSpeed,
     targetVy: (q(1) / QUANT_MAX) * config.maxSpeed,
     targetOmega: (q(2) / QUANT_MAX) * config.maxTurnRate,
-    actionState: decodeActionRequest(bytes[offset + 3]),
+    actionState: action?.request ?? 'IDLE',
+    ...(action?.wedgeToggle ? { wedgeToggle: true } : {}),
   };
 }

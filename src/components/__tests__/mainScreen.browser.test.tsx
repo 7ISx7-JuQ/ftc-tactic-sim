@@ -687,6 +687,7 @@ describe('config 창', () => {
       const shown = (action: string) => page.getByRole('group', { name: 'Gamepad slot 0 buttons' }).getByText(action, { exact: true }).element().nextElementSibling?.textContent;
       await openMapping();
       await expect.poll(() => shown('Shoot')).toBe('RT');
+      expect(shown('Wedge open / close')).toBe('RB'); // 쐐기 (24-3)
       await userEvent.click(button('Shoot SET'));
       await expect.poll(() => shown('Shoot')).toBe('Press a button…');
       buttons[0] = { pressed: true, value: 1 }; // A

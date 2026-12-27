@@ -19,10 +19,10 @@ describe('게임패드 버튼 매핑 (18-3)', () => {
   });
 
   it('C. 도움말 조작표: 두 슬롯이 같으면 하나, 다르면 "슬롯 0 · 슬롯 1", 스틱 바꾸기 반영', () => {
-    expect(mappingLabels(DEFAULT_GAMEPAD_MAPPINGS)).toEqual({ move: 'L-stick', turn: 'R-stick ←→', intake: 'LT', shoot: 'RT', lift: 'A', drop: 'B' });
+    expect(mappingLabels(DEFAULT_GAMEPAD_MAPPINGS)).toEqual({ move: 'L-stick', turn: 'R-stick ←→', intake: 'LT', shoot: 'RT', lift: 'A', drop: 'B', wedge: 'RB' });
     const slot1 = { ...assignGamepadButton(DEFAULT_GAMEPAD_MAPPING, 'shoot', 5), swapSticks: true };
     const labels = mappingLabels({ 0: DEFAULT_GAMEPAD_MAPPING, 1: slot1 });
-    expect(labels).toEqual({ move: 'L-stick · R-stick', turn: 'R-stick ←→ · L-stick ←→', intake: 'LT', shoot: 'RT · RB', lift: 'A', drop: 'B' });
+    expect(labels).toEqual({ move: 'L-stick · R-stick', turn: 'R-stick ←→ · L-stick ←→', intake: 'LT', shoot: 'RT · RB', lift: 'A', drop: 'B', wedge: 'RB · RT' });
     expect(mappingLabels({ 0: assignGamepadButton(DEFAULT_GAMEPAD_MAPPING, 'drop', 20), 1: DEFAULT_GAMEPAD_MAPPING }).drop).toBe('#20 · B');
     const rows = controlRows({ 0: DEFAULT_GAMEPAD_MAPPING, 1: slot1 });
     expect(rows.find(r => r.label === 'settings.keys.shoot')!.gamepad).toBe('RT · RB');
