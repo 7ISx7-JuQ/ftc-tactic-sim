@@ -8,6 +8,7 @@ import {
   NUMBER_FIELDS,
   displayRange,
   newIntakeZone,
+  newWedgeZone,
   previewAimSector,
   previewZoneRect,
   writeZone,
@@ -346,5 +347,11 @@ describe('로봇 제원 폼 (09-9a)', () => {
     const copied = copyRobotProfile(wedge, DEFAULT_DRAFT_VALUES.robot2, 'robot2');
     expect(copied.config.wedgeZones).toEqual([zone]);
     expect(copied.config.wedgeZones[0]).not.toBe(zone);
+  });
+
+  it('R. (24-4) 쐐기 추가 = 앞면 가운데 폭 6 · 깊이 4 in, 가장 작은 로봇에서도 범위 안', () => {
+    expect(newWedgeZone()).toEqual({ side: 'FRONT', offset: 0, width: 6, depth: 4 });
+    const small = { ...r1.config, width: 6, length: 6 };
+    expect(robotProfileIssues({ ...r1, config: { ...small, wedgeZones: [newWedgeZone()] } })).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import MainScreen from '../MainScreen';
 import type { MainScreenServices } from '../MainScreen';
 import type { LUTCacheEntry } from '../../workers/lutCache';
 import type { LUTWorkerLike } from '../../workers/lutManager';
+import { SETTINGS_STORAGE_KEY } from '../../ui/settings';
 import { DEFAULT_DRAFT_VALUES, setupFromDrafts } from '../../app/defaultSetup';
 import { buildMatchRecipe, serializeMatchRecipe, timelineRecord } from '../../app/matchRecipe';
 import { createMemoryAutosave } from '../../app/matchAutosave';
@@ -149,6 +150,39 @@ describe('config 창', () => {
     await expect.element(button('APPLY')).toBeEnabled();
     await userEvent.click(button('APPLY'));
     await expect.element(button('APPLY')).toBeDisabled();
+  });
+
+  it('로봇 탭 쐐기 (24-4): 없음 안내 → 추가(폭 6 · 깊이 4, 프리셋 없음, 미리보기 · 범례) → 틀린 깊이는 APPLY 막힘 → 삭제하면 오류도 지움, 펴는 시간 적용', async () => {
+    await userEvent.click(button('Open settings'));
+    await userEvent.click(page.getByRole('tab', { name: 'R1' }));
+    const wedges = () => document.querySelectorAll('.robot-preview .preview-wedge').length;
+    const legend = () => document.querySelectorAll('.preview-legend .is-wedge').length;
+    await expect.element(page.getByText('No wedge: the intake pulls POLLEN straight out of a FLOWER')).toBeVisible();
+    expect([wedges(), legend()]).toEqual([0, 0]);
+
+    await userEvent.click(button('Add wedge'));
+    await expect.element(page.getByText('Wedge 1', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('No wedge: the intake pulls POLLEN straight out of a FLOWER')).not.toBeInTheDocument();
+    expect([wedges(), legend()]).toEqual([1, 1]);
+    const value = (field: string) => document.querySelector<HTMLInputElement>(`#robot1-wedgeZone-0-${field}`)!;
+    expect(['offset', 'width', 'depth'].map(f => Number(value(f).value))).toEqual([0, 6, 4]);
+    // 프리셋은 흡입 구역 / 투입 방향 구역에만
+    expect([...document.querySelectorAll('.robot-tab .preset-buttons button')].map(b => b.getAttribute('aria-label')).filter(l => l?.includes('FRONT'))).toEqual(['Intake zones FRONT', 'FLOWER drop zones FRONT']);
+    await expect.element(button('APPLY')).toBeEnabled();
+
+    await userEvent.fill(value('depth'), '13');
+    await expect.element(button('APPLY')).toBeDisabled();
+    await userEvent.click(button('Remove wedge 1'));
+    expect([wedges(), legend()]).toEqual([0, 0]);
+
+    await userEvent.click(button('Add wedge'));
+    await userEvent.fill(page.getByLabelText('Wedge open time'), '5001');
+    await expect.element(button('APPLY')).toBeDisabled();
+    await userEvent.fill(page.getByLabelText('Wedge open time'), '700');
+    await userEvent.click(button('APPLY'));
+    await expect.element(button('APPLY')).toBeDisabled();
+    const applied = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!).applied.robot1.config;
+    expect([applied.wedgeZones, applied.wedgeDeployDelay]).toEqual([[{ side: 'FRONT', offset: 0, width: 6, depth: 4 }], 700]);
   });
 
   it('기물별 확률표 화면 (13-4): NECTAR 슈터 SET ON FIELD → 그 슈터 스윗스팟 모드, POLLEN 전용 적용 → 히트맵 NECTAR 버튼 비활성 · 상태 상자 "쏘지 않음"', async () => {

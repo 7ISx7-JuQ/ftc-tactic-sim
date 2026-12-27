@@ -1,6 +1,7 @@
 // 로봇 미리보기 (명세서 3.8 로봇 제원 탭 인테이크 "로봇 기준 앞이 위인 미리보기", 09-9b): 위에서 본 로봇 몸체 + 앞 변,
 // 흡입 구역(초록), 슈터 조준(고정형 = 사출구에서 앞으로 발사 방향 선 / 터렛 = 왼쪽 → 오른쪽 부채꼴, 13-5), 발사구(앞 방향 오프셋). 초안이 바뀌면 바로 다시 그림.
 // 13-3: 투입 방향 구역(분홍), 쓰는 슈터마다 조준 범위 + 사출구 점(앞뒤 / 좌우 오프셋, 쏘는 기물 색 — PER_PIECE는 2개), 슈터 없음(NONE)이면 둘 다 없음.
+// 24-4: 다 편 쐐기 범위(인테이크와 같은 초록 + 점선).
 // 배치는 엔진 getBumperZoneOBB와 같은 규칙(previewZoneRect)을 쓴다. SVG 좌표: x = 오른쪽, y = −앞 (inch).
 import { t } from '../ui/i18n';
 import type { Language } from '../ui/i18n';
@@ -24,8 +25,9 @@ export default function RobotPreview({ profile, lang }: { profile: RobotProfile;
   const rects = (zones: RobotProfile['config']['intakeZones']) => zones.map(z => previewZoneRect(z, config)).filter(r => r !== null);
   const intake = rects(config.intakeZones);
   const drop = rects(config.flowerDropZones);
+  const wedge = rects(config.wedgeZones);
   const shooters = previewShooters(profile);
-  const zoneExtent = Math.max(0, ...[...intake, ...drop].map(r => Math.max(Math.abs(r.fwd) + r.fwdSize / 2, Math.abs(r.right) + r.rightSize / 2)));
+  const zoneExtent = Math.max(0, ...[...intake, ...drop, ...wedge].map(r => Math.max(Math.abs(r.fwd) + r.fwdSize / 2, Math.abs(r.right) + r.rightSize / 2)));
   const radius = Math.max(halfW, halfL) * 1.35 + 2;
   const muzzleExtent = Math.max(0, ...shooters.map(s => Math.max(Math.abs(s.muzzle.fwd), Math.abs(s.muzzle.right))));
   const extent = Math.max(zoneExtent, radius, muzzleExtent + 1) + 1.5;
@@ -44,6 +46,9 @@ export default function RobotPreview({ profile, lang }: { profile: RobotProfile;
             <line key={s.slot} x1={s.muzzle.right} y1={-s.muzzle.fwd} x2={s.muzzle.right} y2={-Math.max(radius, s.muzzle.fwd + 1)} className={`${className} is-line`} data-slot={s.slot} />
           );
         })}
+        {wedge.map((r, i) => (
+          <rect key={`w${i}`} className="preview-wedge" x={r.right - r.rightSize / 2} y={-r.fwd - r.fwdSize / 2} width={r.rightSize} height={r.fwdSize} />
+        ))}
         {intake.map((r, i) => (
           <rect key={`i${i}`} className="preview-zone" x={r.right - r.rightSize / 2} y={-r.fwd - r.fwdSize / 2} width={r.rightSize} height={r.fwdSize} />
         ))}
@@ -66,6 +71,7 @@ export default function RobotPreview({ profile, lang }: { profile: RobotProfile;
       </svg>
       <figcaption className="preview-legend">
         <span className="legend-item is-intake">{t(lang, 'robot.preview.intake')}</span>
+        {wedge.length > 0 && <span className="legend-item is-wedge">{t(lang, 'robot.preview.wedge')}</span>}
         {drop.length > 0 && <span className="legend-item is-drop">{t(lang, 'robot.preview.drop')}</span>}
         {shooters.length > 0 && <span className="legend-item is-aim">{t(lang, 'robot.preview.aim')}</span>}
         {shooters.length > 0 && <span className="legend-item is-launcher">{t(lang, 'robot.preview.launcher')}</span>}

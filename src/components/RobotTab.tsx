@@ -7,12 +7,13 @@
 // 13-3: 슈터 구성 선택(NONE / POLLEN_ONLY / SHARED / PER_PIECE, NECTAR 흡입 불가면 NONE / SHARED만) + 한 줄 설명, 슈터 카드
 // (주 슈터 / PER_PIECE의 NECTAR 슈터 — 같은 칸, NECTAR 카드는 스윗스팟 X / Y 포함), 좌우 오프셋, 리프트 주행 속도,
 // 투입 방향 구역 편집기(흡입 구역 편집기와 같은 ZoneEditor). NONE이면 슈터 칸 / 스윗스팟 구역을 숨긴다.
+// 24-4: 인테이크 구역 아래에 쐐기 구역 편집기(같은 ZoneEditor, 프리셋 없음) + 펴는 시간 칸.
 // 19-2b: 맨 위에 저장된 로봇 목록 (library — 화면이 만들어 넘김, R1 / R2 공용).
 import type { ReactNode } from 'react';
 import { Copy, Crosshair, Map as MapIcon, Plus, Trash2 } from 'lucide-react';
 import { sweetSpotBasisCell } from '../core/ballistics';
 import { createIntakeZonePreset } from '../core/collision';
-import type { BumperSide, ShooterSetup } from '../core/types';
+import type { BumperSide, BumperZone, ShooterSetup } from '../core/types';
 import type { RobotId } from '../input/inputConfig';
 import { t } from '../ui/i18n';
 import type { Language, MessageKey } from '../ui/i18n';
@@ -28,6 +29,7 @@ import {
   ZONE_FIELDS,
   isZoneFieldKey,
   newIntakeZone,
+  newWedgeZone,
   readNumber,
   readSweetSpot,
   robotProfileIssues,
@@ -73,10 +75,7 @@ export interface RobotTabProps {
   library?: ReactNode;                              // 저장된 로봇 목록 (19-2b, 탭 맨 위)
 }
 
-// 쐐기 칸 / 구역 편집기는 24-4 (그 전에는 이 탭이 다루지 않음)
-type TabFieldKey = Exclude<NumberFieldKey, 'wedgeDeployDelay'>;
-type TabZoneList = Exclude<ZoneList, 'wedgeZones'>;
-type MainFieldKey = Exclude<TabFieldKey, `nectar.${string}`>;
+type MainFieldKey = Exclude<NumberFieldKey, `nectar.${string}`>;
 const LABELS: Readonly<Record<MainFieldKey, MessageKey>> = {
   width: 'robot.width',
   length: 'robot.length',
@@ -92,6 +91,7 @@ const LABELS: Readonly<Record<MainFieldKey, MessageKey>> = {
   flowerSetupDelay: 'robot.flowerSetupDelay',
   flowerDropDelay: 'robot.flowerDropDelay',
   liftMaxSpeed: 'robot.liftMaxSpeed',
+  wedgeDeployDelay: 'robot.wedgeDeployDelay',
   launchHeight: 'robot.launchHeight',
   shooterPitch: 'robot.shooterPitch',
   shooterOffset: 'robot.shooterOffset',
@@ -100,7 +100,7 @@ const LABELS: Readonly<Record<MainFieldKey, MessageKey>> = {
   headingNoiseRad: 'robot.headingNoiseRad',
   pitchNoiseRad: 'robot.pitchNoiseRad',
 };
-const labelKey = (key: TabFieldKey): MessageKey => LABELS[(key.startsWith('nectar.') ? key.slice('nectar.'.length) : key) as MainFieldKey];
+const labelKey = (key: NumberFieldKey): MessageKey => LABELS[(key.startsWith('nectar.') ? key.slice('nectar.'.length) : key) as MainFieldKey];
 
 // 숨는 슈터 칸의 틀린 글자 키 (구성 / 형식을 바꿔 칸이 사라질 때 지움 — 보이지 않는 칸이 탭을 막지 않도록)
 const slotTextKeys = (slot: ShooterSlot): string[] => [...SHOOTER_FIELD_KEYS.map(k => shooterFieldKey(slot, k)), ...SWEET_SPOT_AXES.map(a => sweetSpotFieldKey(a, slot))];
@@ -110,7 +110,7 @@ export default function RobotTab({ robotId, profile, fieldText, unit, lang, lock
   const { config } = profile;
   const setup = config.shooterSetup;
   const issues = robotProfileIssues(profile);
-  const num = (key: TabFieldKey) => (
+  const num = (key: NumberFieldKey) => (
     <NumberField
       key={key}
       id={`${robotId}-${key.replace('.', '-')}`}
@@ -255,7 +255,7 @@ export default function RobotTab({ robotId, profile, fieldText, unit, lang, lock
     );
   };
 
-  const zoneEditor = (list: TabZoneList) => (
+  const zoneEditor = (list: ZoneList) => (
     <ZoneEditor robotId={robotId} profile={profile} list={list} fieldText={fieldText} unit={unit} lang={lang} locked={locked} onEdit={onEdit} />
   );
   const spot = readSweetSpot(profile, alliance);
@@ -301,6 +301,8 @@ export default function RobotTab({ robotId, profile, fieldText, unit, lang, lock
         <div className="form-grid">{num('intakeDelay')}</div>
         <Toggle checked={config.canIntakeNectar} disabled={locked} label={t(lang, 'robot.canIntakeNectar')} onChange={v => setConfig({ canIntakeNectar: v })} />
         {zoneEditor('intakeZones')}
+        {zoneEditor('wedgeZones')}
+        <div className="form-grid">{num('wedgeDeployDelay')}</div>
       </Section>
 
       <Section title={t(lang, 'robot.section.shooter')}>
@@ -373,19 +375,46 @@ function IssueList({ issues, lang }: { issues: readonly RobotIssue[]; lang: Lang
   );
 }
 
-const ZONE_TEXT: Readonly<Record<TabZoneList, { title: MessageKey; empty: MessageKey; emptyClass: string }>> = {
-  intakeZones: { title: 'robot.intakeZones', empty: 'robot.noIntakeZones', emptyClass: 'form-warn' },
-  flowerDropZones: { title: 'robot.dropZones', empty: 'robot.noDropZones', emptyClass: 'settings-note' },
+// 구역 종류별 문구 / 모양 / 동작 (24-4)
+interface ZoneListSpec {
+  title: MessageKey;
+  empty: MessageKey;
+  emptyClass: string;    // 0개 안내: 흡입 구역만 경고
+  item: MessageKey;
+  remove: MessageKey;
+  add: MessageKey;
+  hint: MessageKey;
+  idPrefix: string;      // 칸 id
+  rowClass: string;      // 줄 왼쪽 띠 색
+  presets: boolean;      // FRONT / ANY 프리셋
+  create: (config: RobotProfile['config']) => BumperZone;
+}
+const ZONE_LIST_SPECS: Readonly<Record<ZoneList, ZoneListSpec>> = {
+  intakeZones: {
+    title: 'robot.intakeZones', empty: 'robot.noIntakeZones', emptyClass: 'form-warn',
+    item: 'robot.zone.title', remove: 'robot.zone.remove', add: 'robot.zone.add', hint: 'robot.zone.hint',
+    idPrefix: 'zone', rowClass: '', presets: true, create: newIntakeZone,
+  },
+  flowerDropZones: {
+    title: 'robot.dropZones', empty: 'robot.noDropZones', emptyClass: 'settings-note',
+    item: 'robot.dropZone.title', remove: 'robot.dropZone.remove', add: 'robot.dropZone.add', hint: 'robot.dropZone.hint',
+    idPrefix: 'dropZone', rowClass: ' is-drop', presets: true, create: newIntakeZone,
+  },
+  wedgeZones: {
+    title: 'robot.wedgeZones', empty: 'robot.noWedgeZones', emptyClass: 'settings-note',
+    item: 'robot.wedgeZone.title', remove: 'robot.wedgeZone.remove', add: 'robot.wedgeZone.add', hint: 'robot.wedgeZone.hint',
+    idPrefix: 'wedgeZone', rowClass: ' is-wedge', presets: false, create: newWedgeZone,
+  },
 };
 
 /**
- * 구역 편집기 (흡입 구역 09-9b / 투입 방향 구역 13-3 공용): 구역마다 면 버튼 묶음 + 위치 / 폭 / 깊이 + 삭제, 구역 추가, 프리셋 FRONT / ANY.
+ * 구역 편집기 (흡입 구역 09-9b / 투입 방향 구역 13-3 / 쐐기 구역 24-4 공용): 구역마다 면 버튼 묶음 + 위치 / 폭 / 깊이 + 삭제, 구역 추가, 프리셋 FRONT / ANY(쐐기 제외).
  * 구역 목록 구조가 바뀌면(추가 / 삭제 / 프리셋) 번호가 밀리므로 그 목록 구역 칸의 틀린 글자는 모두 지움
  */
 function ZoneEditor({ robotId, profile, list, fieldText, unit, lang, locked, onEdit }: {
   robotId: RobotId;
   profile: RobotProfile;
-  list: TabZoneList;
+  list: ZoneList;
   fieldText: Readonly<Record<string, string>>;
   unit: LengthUnit;
   lang: Language;
@@ -394,29 +423,26 @@ function ZoneEditor({ robotId, profile, list, fieldText, unit, lang, locked, onE
 }) {
   const { config } = profile;
   const zones = config[list];
-  const text = ZONE_TEXT[list];
-  const idPrefix = list === 'intakeZones' ? 'zone' : 'dropZone';
+  const spec = ZONE_LIST_SPECS[list];
   const zoneTextKeys = Object.keys(fieldText).filter(k => isZoneFieldKey(k, list));
-  const setZones = (next: RobotProfile['config']['intakeZones']) => onEdit({ ...profile, config: { ...config, [list]: next } }, null, null, zoneTextKeys);
-  const titleKey = list === 'intakeZones' ? 'robot.zone.title' : 'robot.dropZone.title';
-  const removeKey = list === 'intakeZones' ? 'robot.zone.remove' : 'robot.dropZone.remove';
+  const setZones = (next: BumperZone[]) => onEdit({ ...profile, config: { ...config, [list]: next } }, null, null, zoneTextKeys);
   return (
     <div className="zone-list">
-      <span className="form-label">{t(lang, text.title)}</span>
-      {zones.length === 0 && <span className={text.emptyClass}>{t(lang, text.empty)}</span>}
+      <span className="form-label">{t(lang, spec.title)}</span>
+      {zones.length === 0 && <span className={spec.emptyClass}>{t(lang, spec.empty)}</span>}
       {zones.map((zone, i) => (
-        <div className={`zone-row${list === 'flowerDropZones' ? ' is-drop' : ''}`} key={i}>
+        <div className={`zone-row${spec.rowClass}`} key={i}>
           <div className="zone-head">
-            <span className="zone-title">{t(lang, titleKey, { n: i + 1 })}</span>
+            <span className="zone-title">{t(lang, spec.item, { n: i + 1 })}</span>
             <Segmented<BumperSide>
-              ariaLabel={t(lang, titleKey, { n: i + 1 })}
+              ariaLabel={t(lang, spec.item, { n: i + 1 })}
               value={zone.side}
               options={BUMPER_SIDES}
               label={v => t(lang, `robot.side.${v}`)}
               disabled={() => locked}
               onChange={v => onEdit(writeZone(profile, i, { side: v }, list), zoneFieldKey(i, 'offset', list), null)}
             />
-            <button type="button" className="icon-button zone-remove" disabled={locked} title={t(lang, removeKey, { n: i + 1 })} aria-label={t(lang, removeKey, { n: i + 1 })} onClick={() => setZones(zones.filter((_, j) => j !== i))}>
+            <button type="button" className="icon-button zone-remove" disabled={locked} title={t(lang, spec.remove, { n: i + 1 })} aria-label={t(lang, spec.remove, { n: i + 1 })} onClick={() => setZones(zones.filter((_, j) => j !== i))}>
               <Trash2 />
             </button>
           </div>
@@ -424,7 +450,7 @@ function ZoneEditor({ robotId, profile, list, fieldText, unit, lang, locked, onE
             {ZONE_FIELDS.map(field => (
               <NumberField
                 key={field}
-                id={`${robotId}-${idPrefix}-${i}-${field}`}
+                id={`${robotId}-${spec.idPrefix}-${i}-${field}`}
                 label={t(lang, `robot.zone.${field}`)}
                 spec={zoneFieldSpec(field, zone.side, config)}
                 value={zone[field]}
@@ -441,20 +467,22 @@ function ZoneEditor({ robotId, profile, list, fieldText, unit, lang, locked, onE
         </div>
       ))}
       <div className="settings-row">
-        <button type="button" className="config-button" disabled={locked || zones.length >= MAX_INTAKE_ZONES} onClick={() => setZones([...zones, newIntakeZone(config)])}>
+        <button type="button" className="config-button" disabled={locked || zones.length >= MAX_INTAKE_ZONES} onClick={() => setZones([...zones, spec.create(config)])}>
           <Plus />
-          {t(lang, list === 'intakeZones' ? 'robot.zone.add' : 'robot.dropZone.add')}
+          {t(lang, spec.add)}
         </button>
-        <div className="preset-buttons">
-          <span className="settings-note">{t(lang, 'robot.zone.presets')}</span>
-          {(['FRONT', 'ANY'] as const).map(p => (
-            <button key={p} type="button" className="config-button" disabled={locked} aria-label={`${t(lang, text.title)} ${p}`} onClick={() => setZones(createIntakeZonePreset(p, config))}>
-              {p}
-            </button>
-          ))}
-        </div>
+        {spec.presets && (
+          <div className="preset-buttons">
+            <span className="settings-note">{t(lang, 'robot.zone.presets')}</span>
+            {(['FRONT', 'ANY'] as const).map(p => (
+              <button key={p} type="button" className="config-button" disabled={locked} aria-label={`${t(lang, spec.title)} ${p}`} onClick={() => setZones(createIntakeZonePreset(p, config))}>
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <p className="settings-note">{t(lang, list === 'intakeZones' ? 'robot.zone.hint' : 'robot.dropZone.hint')}</p>
+      <p className="settings-note">{t(lang, spec.hint)}</p>
     </div>
   );
 }

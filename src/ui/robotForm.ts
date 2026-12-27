@@ -145,7 +145,7 @@ const MAIN_NUMBER_FIELDS: Readonly<Record<Exclude<NumberFieldKey, NectarFieldKey
   flowerDropDelay: { kind: 'timeMs', min: 0, max: 5000, integer: true },
   // 리프트 상태 최고 속도 (13-3, 0 = 리프트 중 정지 = v1)
   liftMaxSpeed: { kind: 'speed', min: 0, max: 200 },
-  wedgeDeployDelay: { kind: 'timeMs', min: 0, max: 5000, integer: true }, // 쐐기 펴는 시간 (24-1, 칸은 24-4)
+  wedgeDeployDelay: { kind: 'timeMs', min: 0, max: 5000, integer: true }, // 쐐기 펴는 시간 (24-1)
   // 슈터 탄도 (09-9b). 발사구 지상고는 엔진 값 dz = 53.5 − h로 보관 → 범위도 dz 기준 (h 1 ~ 50 in)
   launchHeight: { kind: 'launchHeight', min: HIVE_RIM_Z - 50, max: HIVE_RIM_Z - 1 },
   shooterPitch: { kind: 'angle', min: deg(5), max: deg(85) },
@@ -199,6 +199,11 @@ export const isZoneFieldKey = (key: string, list: ZoneList) => key.startsWith(`$
 /** 새 구역 (구역 추가): FRONT, offset 0, 변 길이 × 1 in */
 export function newIntakeZone(config: Pick<RobotConfig, 'width' | 'length'>): BumperZone {
   return { side: 'FRONT', offset: 0, width: Math.min(36, Math.max(MIN_ZONE_WIDTH, config.width)), depth: 1 };
+}
+
+/** 새 쐐기 구역 (구역 추가, 24-4): 앞면 가운데 폭 6 · 깊이 4 in (임시값 — 로봇별 실측으로 채움) */
+export function newWedgeZone(): BumperZone {
+  return { side: 'FRONT', offset: 0, width: 6, depth: 4 };
 }
 
 // 범위 경계 비교 여유 (° ↔ rad 변환 부동소수점 오차: 45°를 입력하면 정확히 max와 같지 않을 수 있음)
