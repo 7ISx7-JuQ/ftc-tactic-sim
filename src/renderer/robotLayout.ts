@@ -2,7 +2,7 @@
 // 로봇 기준 좌표: forward = 로봇 앞쪽(+) 거리, right = 로봇 오른쪽(+) 거리 (inch)
 
 import { nextFireablePieceIndex } from '../core/ballistics';
-import type { GamePiece, RobotConfig, RobotState } from '../core/types';
+import type { BumperZone, DeepReadonly, GamePiece, RobotConfig, RobotState } from '../core/types';
 import { fieldToCanvas } from './viewTransform';
 import type { Point2, ViewTransform } from './viewTransform';
 
@@ -34,6 +34,23 @@ export const BADGE_FALLBACK_TEXT: Readonly<Record<BadgeKey, string>> = {
 // 제동 중(정지 대기, 타이머 미차감)은 그 절반
 export const BADGE_OPACITY = 0.6;
 
+// 쐐기 (24-5): 접힘 = 쐐기가 있는 면에 얇은 띠, 펴는 중 = 지난 시간 비율만큼, 다 펴짐 = 전체 깊이
+export const WEDGE_MIN_DEPTH = 0.75; // inch (구역 깊이가 더 작으면 그 깊이)
+export interface WedgeView {
+  phase: 'CLOSED' | 'OPENING' | 'OPEN';
+  zones: BumperZone[]; // 지금 그릴 구역 (깊이만 바꿈)
+}
+
+/** 지금 그릴 쐐기. 쐐기 없는 로봇(프레임에 wedgeTimer 항목이 없음)은 null */
+export function wedgeView(robot: Pick<DeepReadonly<RobotState>, 'wedgeTimer'>, config: Pick<RobotConfig, 'wedgeZones' | 'wedgeDeployDelay'>): WedgeView | null {
+  const timer = robot.wedgeTimer;
+  if (timer === undefined || !config.wedgeZones?.length) return null;
+  const phase = timer === null ? 'CLOSED' : timer > 0 ? 'OPENING' : 'OPEN';
+  const total = config.wedgeDeployDelay / 1000;
+  const fraction = timer === null ? 0 : timer > 0 && total > 0 ? Math.max(0, 1 - timer / total) : 1;
+  return { phase, zones: config.wedgeZones.map((z) => ({ ...z, depth: Math.min(z.depth, Math.max(WEDGE_MIN_DEPTH, z.depth * fraction)) })) };
+}
+
 export interface RobotBadge {
   key: BadgeKey;
   alpha: number; // 평소 BADGE_OPACITY, 제동 중 BADGE_OPACITY × 0.5
@@ -51,12 +68,14 @@ export const BADGE_GAP_PX = 2;    // 몸체 윗꼭짓점과 배지 사이 (논�
 /**
  * 배지 중심 (논리 px, 09-6b): 로봇 중심과 같은 화면 x, 화면에서 회전된 몸체의 가장 위 꼭짓점 바로 위(gap).
  * 로봇이 어떻게 회전해도 몸체와 겹치지 않으면서 가장 가깝게 붙는다. heightPx = 배지 높이 (이미지 / 글자 배지)
+ * attachments = 몸체에 붙은 다각형(필드 좌표, 쐐기 24-5): 배지 자리와 가로로 겹치면 그 위로 올려 가리지 않는다
  */
 export function badgeCenter(
   robot: Pick<RobotState, 'x' | 'y' | 'heading'>,
   config: Pick<RobotConfig, 'length' | 'width'>,
   view: ViewTransform,
   heightPx: number,
+  attachments: readonly (readonly Point2[])[] = [],
   gapPx = BADGE_GAP_PX,
 ): Point2 {
   const hl = config.length / 2;
@@ -65,8 +84,14 @@ export function badgeCenter(
     const p = localToField(robot, { forward, right });
     return fieldToCanvas(view, p.x, p.y);
   });
-  const top = Math.min(...corners.map((c) => c.y));
-  return { x: fieldToCanvas(view, robot.x, robot.y).x, y: top - gapPx - heightPx / 2 };
+  const { x } = fieldToCanvas(view, robot.x, robot.y);
+  let top = Math.min(...corners.map((c) => c.y));
+  for (const polygon of attachments) {
+    const pts = polygon.map((p) => fieldToCanvas(view, p.x, p.y));
+    const over = Math.min(...pts.map((p) => p.x)) < x + heightPx / 2 && Math.max(...pts.map((p) => p.x)) > x - heightPx / 2;
+    if (over) top = Math.min(top, ...pts.map((p) => p.y));
+  }
+  return { x, y: top - gapPx - heightPx / 2 };
 }
 
 // 2. 몸체 안 배치: 앞에서부터 헤딩 화살표 → 적재물 받침(FIFO 줄) → 번호 라벨. 모두 몸체 길이 L의 비율이라 크기와 무관하게 겹치지 않음

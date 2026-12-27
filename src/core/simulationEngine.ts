@@ -614,8 +614,8 @@ function hasWedge(config: RobotConfig): boolean {
   return (config.wedgeZones?.length ?? 0) > 0;
 }
 
-// 범퍼 구역 목록 → 필드 좌표 OBB (흡입 구역 / FLOWER 투입 방향 구역 / 쐐기 구역 공용)
-function bumperZoneOBBs(body: OBB, list: readonly RobotConfig['intakeZones'][number][] | undefined): OBB[] {
+// 범퍼 구역 목록 → 필드 좌표 OBB (흡입 구역 / FLOWER 투입 방향 구역 / 쐐기 구역 공용, 앱의 쐐기 안내도 같은 판정을 씀 24-5)
+export function bumperZoneOBBs(body: OBB, list: readonly RobotConfig['intakeZones'][number][] | undefined): OBB[] {
   const zones: OBB[] = [];
   for (const zone of list ?? []) {
     const obb = getBumperZoneOBB(body, zone);
@@ -625,7 +625,7 @@ function bumperZoneOBBs(body: OBB, list: readonly RobotConfig['intakeZones'][num
 }
 
 // z축 정사영 판정: 기물/구조물의 바닥 투영 원이 구역 중 하나와 겹치면 true (접하기만 하면 false)
-function circleOverlapsAnyZone(zones: readonly OBB[], center: Vector2D, radius: number): boolean {
+export function circleOverlapsAnyZone(zones: readonly OBB[], center: Vector2D, radius: number): boolean {
   const circle = { center, radius };
   return zones.some((zone) => testOBBvsCircle(zone, circle).colliding);
 }

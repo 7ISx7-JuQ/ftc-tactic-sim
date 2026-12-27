@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { AppController } from '../app/appController';
-import type { AppStatus, LiftToast, MatchLoadJob } from '../app/appController';
+import type { AppStatus, MatchLoadJob, RobotToast } from '../app/appController';
 import { DEFAULT_DRAFT_VALUES, setupFromDrafts } from '../app/defaultSetup';
 import { LUTTracker } from '../app/lutTracker';
 import type { MatchLUTResults } from '../app/lutTracker';
@@ -285,9 +285,9 @@ export default function MainScreen({ services = BROWSER_SERVICES }: { services?:
       }, ms);
       timers.add(id);
     };
-    const onToast = ({ robot }: LiftToast) => {
+    const onToast = ({ robot, kind }: RobotToast) => {
       const id = ++toastSeq.current;
-      setToasts(list => [...list.filter(x => x.robot !== robot), { id, robot, leaving: false }]);
+      setToasts(list => [...list.filter(x => x.robot !== robot), { id, robot, kind, leaving: false }]);
       later(TOAST_VISIBLE_MS, () => setToasts(list => list.map(x => (x.id === id ? { ...x, leaving: true } : x))));
       later(TOAST_VISIBLE_MS + TOAST_FADE_MS, () => setToasts(list => list.filter(x => x.id !== id)));
     };

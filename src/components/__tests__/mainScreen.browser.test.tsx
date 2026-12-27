@@ -10,7 +10,7 @@ import MainScreen from '../MainScreen';
 import type { MainScreenServices } from '../MainScreen';
 import type { LUTCacheEntry } from '../../workers/lutCache';
 import type { LUTWorkerLike } from '../../workers/lutManager';
-import { SETTINGS_STORAGE_KEY } from '../../ui/settings';
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, serializeStoredConfig } from '../../ui/settings';
 import { DEFAULT_DRAFT_VALUES, setupFromDrafts } from '../../app/defaultSetup';
 import { buildMatchRecipe, serializeMatchRecipe, timelineRecord } from '../../app/matchRecipe';
 import { createMemoryAutosave } from '../../app/matchAutosave';
@@ -183,6 +183,20 @@ describe('config 창', () => {
     await expect.element(button('APPLY')).toBeDisabled();
     const applied = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)!).applied.robot1.config;
     expect([applied.wedgeZones, applied.wedgeDeployDelay]).toEqual([[{ side: 'FRONT', offset: 0, width: 6, depth: 4 }], 700]);
+  });
+
+  it('쐐기 안내 토스트 (24-5): 쐐기를 접은 채 FLOWER 앞에서 줍기를 누르고 있으면 펴라는 안내 (R2 키보드)', async () => {
+    unmount();
+    const applied = structuredClone(DEFAULT_DRAFT_VALUES);
+    applied.robot2.config.wedgeZones = [{ side: 'LEFT', offset: -7.5, width: 6, depth: 4 }]; // 기본 시작 자리에서 FLOWER에 걸침
+    applied.scenario.r2Loadout = [];
+    localStorage.setItem(SETTINGS_STORAGE_KEY, serializeStoredConfig({ settings: DEFAULT_SETTINGS, applied }));
+    mount();
+    await userEvent.click(button('START'));
+    await expect.element(button('PAUSE'), { timeout: 5000 }).toBeVisible();
+    await userEvent.keyboard('{m>}');
+    await expect.element(page.getByText('R2 · OPEN THE WEDGE TO PULL FROM A FLOWER'), { timeout: 3000 }).toBeVisible();
+    await userEvent.keyboard('{/m}');
   });
 
   it('기물별 확률표 화면 (13-4): NECTAR 슈터 SET ON FIELD → 그 슈터 스윗스팟 모드, POLLEN 전용 적용 → 히트맵 NECTAR 버튼 비활성 · 상태 상자 "쏘지 않음"', async () => {

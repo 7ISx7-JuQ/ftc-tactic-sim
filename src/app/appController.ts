@@ -48,6 +48,8 @@ import type { BranchNode, BranchTree } from './branchTree';
 import { timelineRecord } from './matchRecipe';
 import type { BranchRecord } from './matchRecipe';
 import type { SourceChoice } from './inputPlan';
+import { wedgeHint } from './wedgeHint';
+import type { WedgeHint } from './wedgeHint';
 import type { FrameScheduler, LoopState, PauseReason, RealtimeLoop } from '../input/realtimeLoop';
 import { DEFAULT_RENDER_OPTIONS, hitProbabilities } from '../renderer/renderOptions';
 import type { RenderOptions, RobotHitProbability } from '../renderer/renderOptions';
@@ -82,11 +84,12 @@ export const END_HIGHLIGHT_MS = 5000;
 export const PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
-/** 경고 토스트 (명세서 3.8 필드 영역): 리프트 상태에서 주행 입력이 들어오면. 같은 로봇은 LIFT_TOAST_COOLDOWN_MS에 한 번 */
-export interface LiftToast {
+/** 로봇 토스트 (명세서 3.8 필드 영역): 리프트 상태에서 주행 입력(LOWER_LIFT) / 쐐기 때문에 줍지 못함(24-5). 같은 로봇은 종류와 무관하게 ROBOT_TOAST_COOLDOWN_MS에 한 번 */
+export interface RobotToast {
   robot: 'robot1' | 'robot2';
+  kind: 'LOWER_LIFT' | WedgeHint;
 }
-export const LIFT_TOAST_COOLDOWN_MS = 2000;
+export const ROBOT_TOAST_COOLDOWN_MS = 2000;
 const LIFT_STATES: ReadonlySet<string> = new Set(['FLOWER_SETUP', 'FLOWER_READY', 'FLOWER_DROPPING', 'FLOWER_LOWERING']);
 
 /** 1초 이동 = 50틱 */
@@ -249,7 +252,7 @@ export interface AppControllerDeps {
   scheduler?: FrameScheduler;
   now?: () => number;             // 보기 애니메이션용 벽시계 (ms)
   onStatus?: (status: AppStatus) => void;
-  onToast?: (toast: LiftToast) => void;
+  onToast?: (toast: RobotToast) => void;
   input?: Partial<InputSettings>;
   defaultView?: ViewMode;          // 새 경기의 경기 중 보기 (SETTINGS 기본 보기 방향, 09-8b)
   options?: RenderOptions;
@@ -264,7 +267,7 @@ export class AppController {
   private readonly scheduler: FrameScheduler;
   private readonly now: () => number;
   private readonly onStatus: (status: AppStatus) => void;
-  private readonly onToast: (toast: LiftToast) => void;
+  private readonly onToast: (toast: RobotToast) => void;
   private readonly statusIntervalMs: number;
 
   private setup: MatchSetup;
@@ -977,7 +980,7 @@ export class AppController {
       {
         onFrame: (stepped, alpha) => {
           this.loopAlpha = alpha;
-          this.checkLiftToasts(stepped);
+          this.checkRobotToasts(stepped);
           this.renderNow();
         },
         onStateChange: (state, reason) => {
@@ -1057,28 +1060,38 @@ export class AppController {
 
   /**
    * 이번 프레임에 진행한 틱마다: 그 틱 시작 상태가 리프트 상태인데 LIVE 입력 기록의 주행 축(qx, qy, qω)이 0이 아니면 경고 토스트.
-   * 입력 기록(양자화 후, 데드존 적용 뒤)을 읽으므로 스틱 떨림은 경고하지 않는다. 같은 로봇은 LIFT_TOAST_COOLDOWN_MS에 한 번.
-   * 12-8: 리프트 상태 주행이 켜진 로봇(liftMaxSpeed > 0)은 리프트 상태에서도 움직이므로 경고하지 않는다
+   * 입력 기록(양자화 후, 데드존 적용 뒤)을 읽으므로 스틱 떨림은 경고하지 않는다. 같은 로봇은 ROBOT_TOAST_COOLDOWN_MS에 한 번.
+   * 12-8: 리프트 상태 주행이 켜진 로봇(liftMaxSpeed > 0)은 리프트 상태에서도 움직이므로 경고하지 않는다.
+   * 24-5: 리프트 경고가 없으면 쐐기 안내 (wedgeHint — 이번 진행을 시작한 틱부터의 프레임만)
    */
-  private checkLiftToasts(stepped: number): void {
+  private checkRobotToasts(stepped: number): void {
     if (stepped <= 0) return;
     const now = this.now();
     const end = this.inputHeadTick(); // 0:00을 넘는 프레임: 엔진 현재 틱은 판정 틱(정착 구간 끝)이라 입력 머리(6000)까지만 검사
     for (const robot of ['robot1', 'robot2'] as const) {
-      if (this.inputs.sources[robot] !== 'LIVE' || now - this.lastToastAt[robot] < LIFT_TOAST_COOLDOWN_MS) continue;
-      if (liftDriveRatio(robot === 'robot1' ? this.setup.r1Config : this.setup.r2Config) > 0) continue;
-      const log = this.inputs.logs[robot];
-      for (let tick = Math.max(0, end - stepped); tick < end; tick++) {
-        const state = this.engine.getFrame(tick)?.[robot === 'robot1' ? 'r1' : 'r2'].actionState;
-        if (!state || !LIFT_STATES.has(state) || !log.has(tick)) continue;
-        const at = tick * LOG_RECORD_BYTES;
-        if (log.data[at] !== 0 || log.data[at + 1] !== 0 || log.data[at + 2] !== 0) {
-          this.lastToastAt[robot] = now;
-          this.onToast({ robot });
-          break;
-        }
-      }
+      if (this.inputs.sources[robot] !== 'LIVE' || now - this.lastToastAt[robot] < ROBOT_TOAST_COOLDOWN_MS) continue;
+      const slot = robot === 'robot1' ? 'r1' : 'r2';
+      const config = robot === 'robot1' ? this.setup.r1Config : this.setup.r2Config;
+      const kind = this.drivesWhileLifted(robot, config, end - stepped, end)
+        ? 'LOWER_LIFT'
+        : wedgeHint(tick => this.engine.getFrame(tick), end, this.runStartTick, slot, config);
+      if (!kind) continue;
+      this.lastToastAt[robot] = now;
+      this.onToast({ robot, kind });
     }
+  }
+
+  // [from, end) 틱 중에 리프트 상태에서 주행 입력이 있었는지 (리프트 상태 주행이 켜진 로봇은 항상 false)
+  private drivesWhileLifted(robot: 'robot1' | 'robot2', config: RobotConfig, from: number, end: number): boolean {
+    if (liftDriveRatio(config) > 0) return false;
+    const log = this.inputs.logs[robot];
+    for (let tick = Math.max(0, from); tick < end; tick++) {
+      const state = this.engine.getFrame(tick)?.[robot === 'robot1' ? 'r1' : 'r2'].actionState;
+      if (!state || !LIFT_STATES.has(state) || !log.has(tick)) continue;
+      const at = tick * LOG_RECORD_BYTES;
+      if (log.data[at] !== 0 || log.data[at + 1] !== 0 || log.data[at + 2] !== 0) return true;
+    }
+    return false;
   }
 
   private changed(): void {

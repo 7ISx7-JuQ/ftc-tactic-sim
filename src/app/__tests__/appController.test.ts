@@ -9,12 +9,12 @@ import { DEFAULT_RENDER_OPTIONS } from '../../renderer/renderOptions';
 import { VIEW_ANIMATION_MS, viewAngle } from '../../renderer/viewTransform';
 import { MATCH_TICKS, SETTLE_MAX_TICKS, SimulationEngine } from '../../core/simulationEngine';
 import { createInputRecordProvider } from '../../input/inputLog';
-import { AppController, END_HIGHLIGHT_MS, LIFT_TOAST_COOLDOWN_MS } from '../appController';
+import { AppController, END_HIGHLIGHT_MS, ROBOT_TOAST_COOLDOWN_MS } from '../appController';
 import { buildMatchRecipe, recipeLoadTree } from '../matchRecipe';
 import { MAX_BRANCHES } from '../branchTree';
 import { compareCheckpoints, frameChecksum, timelineCheckpoints } from '../../core/checksum';
 import { DEFAULT_DRAFT_VALUES } from '../defaultSetup';
-import type { AppStatus, LiftToast, MatchSetup } from '../appController';
+import type { AppStatus, RobotToast, MatchSetup } from '../appController';
 import type { EditScene } from '../../renderer/editSceneRenderer';
 import type { ScenePaths } from '../../renderer/robotPath';
 import { endScoreTally } from '../../ui/mainScreenModel';
@@ -142,7 +142,7 @@ const setup = (initial: MatchSetup = makeSetup('RED')) => {
   const { env, win, pads } = fakeEnv();
   const { ctx, counter } = countingCtx();
   const statuses: AppStatus[] = [];
-  const toasts: LiftToast[] = [];
+  const toasts: RobotToast[] = [];
   const h = new AppController({ ctx, setup: initial, env, scheduler: frames, now: () => frames.time, onStatus: s => statuses.push(s), onToast: t => toasts.push(t) });
   return { h, frames, win, pads, counter, statuses, toasts };
 };
@@ -549,13 +549,13 @@ describe('앱 컨트롤러 (명세서 3.8, 09-6c — 08-7 하네스 흐름 이�
     assert(lift === 'FLOWER_SETUP' || lift === 'FLOWER_READY', `R2 lift raised (${lift})`);
     win.dispatchEvent(key('keydown', KEYBOARD_BINDINGS.forward));
     frames.advance(100, 20);
-    assert(toasts.length === 1 && toasts[0].robot === 'robot2', 'drive input while lifted -> toast for R2');
-    frames.advance(LIFT_TOAST_COOLDOWN_MS - 300, 20);
+    assert(toasts.length === 1 && toasts[0].robot === 'robot2' && toasts[0].kind === 'LOWER_LIFT', 'drive input while lifted -> toast for R2');
+    frames.advance(ROBOT_TOAST_COOLDOWN_MS - 300, 20);
     assert(toasts.length === 1, 'same robot: no repeat within 2 s while holding');
     frames.advance(400, 20);
     assert(toasts.length === 2, 'after 2 s: toast again while still holding');
     win.dispatchEvent(key('keyup', KEYBOARD_BINDINGS.forward));
-    frames.advance(LIFT_TOAST_COOLDOWN_MS + 200, 20);
+    frames.advance(ROBOT_TOAST_COOLDOWN_MS + 200, 20);
     assert(toasts.length === 2, 'no drive input: no toast even in the lift state');
     // 리프트를 내린 뒤의 주행은 경고 없음
     win.dispatchEvent(key('keydown', KEYBOARD_BINDINGS.lift));
@@ -608,6 +608,33 @@ describe('앱 컨트롤러 (명세서 3.8, 09-6c — 08-7 하네스 흐름 이�
     win.dispatchEvent(key('keyup', KEYBOARD_BINDINGS.forward));
     const f = h.currentFrame().r2;
     assert(toasts.length === 0 && (f.actionState === 'FLOWER_READY' || f.actionState === 'FLOWER_SETUP') && f.x > x0 + 1, `drives with the lift up, no toast (x ${x0.toFixed(1)} -> ${f.x.toFixed(1)})`);
+    h.dispose();
+  });
+
+  it('G3. (24-5) 쐐기 안내 토스트: 접힌 채 FLOWER 앞에서 줍기 → 펴기 안내(0.5초 뒤, 2초에 한 번), 펴면 안내 없이 빼옴, 재개 직후에는 다시 0.5초', () => {
+    // R2 왼쪽 면 뒤쪽의 쐐기가 기본 시작 자리에서 FLOWER에 걸침
+    const wedgeZones = [{ side: 'LEFT' as const, offset: -7.5, width: 6, depth: 4 }];
+    const { h, frames, win, toasts } = setup({ ...makeSetup('RED', { r2Loadout: [] }), r2Config: { ...cfg('robot2'), wedgeZones } });
+    h.start();
+    frames.advance(VIEW_ANIMATION_MS + 50);
+    win.dispatchEvent(key('keydown', KEYBOARD_BINDINGS.intake));
+    frames.advance(400, 20);
+    assert(toasts.length === 0, 'less than 0.5 s of intake: no hint yet');
+    frames.advance(200, 20);
+    assert(toasts.length === 1 && toasts[0].robot === 'robot2' && toasts[0].kind === 'OPEN_WEDGE', `closed wedge at a FLOWER -> open hint (${JSON.stringify(toasts)})`);
+    frames.advance(ROBOT_TOAST_COOLDOWN_MS - 300, 20);
+    assert(toasts.length === 1, 'same robot: once per 2 s');
+    frames.advance(400, 20);
+    assert(toasts.length === 2, 'still holding after 2 s: again');
+    h.pause();
+    frames.advance(ROBOT_TOAST_COOLDOWN_MS + 100, 20);
+    h.resume();
+    win.dispatchEvent(key('keydown', KEYBOARD_BINDINGS.intake));
+    frames.advance(300, 20);
+    assert(toasts.length === 2, 'after RESUME the 0.5 s starts over');
+    press(win, KEYBOARD_BINDINGS.wedge);
+    frames.advance(1000, 20);
+    assert(toasts.length === 2 && h.currentFrame().r2.wedgeTimer === 0 && h.currentFrame().r2.controlledPieces.length > 0, 'opened: pulls POLLEN, no hint');
     h.dispose();
   });
 

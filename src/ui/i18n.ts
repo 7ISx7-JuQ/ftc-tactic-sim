@@ -420,6 +420,8 @@ const en = {
 
   // 경고 토스트 / 자동 일시정지 배너
   'toast.lowerLift': 'LOWER LIFT (A) TO MOVE',
+  'toast.openWedge': 'OPEN THE WEDGE TO PULL FROM A FLOWER',
+  'toast.closeWedge': 'CLOSE THE WEDGE TO PICK UP FLOOR PIECES',
   'pause.USER': 'Paused',
   'pause.HIDDEN': 'Paused: tab hidden',
   'pause.BLUR': 'Paused: window lost focus',
@@ -986,6 +988,8 @@ const ko: Record<MessageKey, string> = {
   'panel.tipAllDone': 'POLLINATOR 2 RP 달성',
 
   'toast.lowerLift': 'A로 리프트를 내려야 이동 가능',
+  'toast.openWedge': '쐐기를 펴야 FLOWER에서 빼올 수 있음',
+  'toast.closeWedge': '쐐기를 접어야 바닥 공을 주울 수 있음',
   'pause.USER': '일시정지',
   'pause.HIDDEN': '일시정지: 탭 숨김',
   'pause.BLUR': '일시정지: 창 포커스 잃음',

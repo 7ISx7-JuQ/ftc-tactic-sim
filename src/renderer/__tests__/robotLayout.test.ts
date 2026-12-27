@@ -15,6 +15,7 @@ import {
   robotBadge,
   robotCircumradius,
   robotLabelOffset,
+  wedgeView,
 } from '../robotLayout';
 import { PX_PER_INCH, fieldToCanvas, restingView } from '../viewTransform';
 
@@ -47,6 +48,9 @@ describe('로봇 표시 배치 (명세서 3.7, 08-4)', () => {
     }
     const flat = badgeCenter({ x: 50, y: 70, heading: 0 }, { length: 18, width: 18 }, restingView('AUDIENCE', 'RED'), 12);
     assert(near(flat.y, fieldToCanvas(restingView('AUDIENCE', 'RED'), 50, 70).y - 9 * PX_PER_INCH - BADGE_GAP_PX - 6), 'unrotated robot: badge right above the top edge (closer than the old circumradius placement)');
+    // 쐐기 (24-5): 배지 자리에 걸치면 그 위로, 옆에 있으면 그대로
+    const lifted = (x0: number, x1: number) => badgeCenter({ x: 50, y: 70, heading: 0 }, { length: 18, width: 18 }, restingView('AUDIENCE', 'RED'), 12, [[{ x: x0, y: 57 }, { x: x1, y: 57 }, { x: x1, y: 61 }, { x: x0, y: 61 }]]).y;
+    assert(near(lifted(47, 53), flat.y - 4 * PX_PER_INCH) && lifted(41, 47) === flat.y, 'wedge under the badge lifts it by the wedge depth, a wedge beside it does not');
     assert(Object.values(BADGE_FALLBACK_TEXT).every(t => t.length > 0), 'text fallback for every badge');
     assert(badgeKeyFromPath('/src/assets/badges/lift-up.svg') === 'lift-up' && badgeKeyFromPath('../assets/badges/shooting.png') === 'shooting' && badgeKeyFromPath('x/badges/a.gif') === null, 'asset path -> badge key');
   });
@@ -100,5 +104,23 @@ describe('로봇 표시 배치 (명세서 3.7, 08-4)', () => {
     expect(carriedHighlightIndex({ shooterSetup: 'POLLEN_ONLY' }, tray('NECTAR')), 'POLLEN_ONLY with only NECTAR: no highlight').toBe(-1);
     expect(carriedHighlightIndex({ shooterSetup: 'NONE' }, tray('POLLEN')), 'NONE: no highlight').toBe(-1);
     expect(carriedHighlightIndex({ shooterSetup: 'SHARED' }, tray()), 'empty tray').toBe(-1);
+  });
+
+  it('E. 쐐기 (24-5): 접힘 = 0.75 in 띠, 펴는 중 = 지난 시간 비율, 다 펴짐 = 전체 깊이, 쐐기 없는 로봇 = 없음', () => {
+    const zone = { side: 'FRONT' as const, offset: 1, width: 6, depth: 4 };
+    const config = { wedgeZones: [zone], wedgeDeployDelay: 500 };
+    const view = (wedgeTimer: number | null, c = config) => {
+      const v = wedgeView({ wedgeTimer }, c)!;
+      return [v.phase, v.zones[0].depth];
+    };
+    expect(wedgeView({}, { ...config, wedgeZones: [] })).toBeNull();
+    expect(wedgeView({}, config), 'frame without wedgeTimer').toBeNull();
+    expect(view(null)).toEqual(['CLOSED', 0.75]);
+    expect(view(0.48)).toEqual(['OPENING', 0.75]); // 0.16 in -> 최소 띠
+    expect(view(0.25)).toEqual(['OPENING', 2]);
+    expect(view(0)).toEqual(['OPEN', 4]);
+    expect(view(0, { ...config, wedgeDeployDelay: 0 })).toEqual(['OPEN', 4]);
+    expect(view(null, { ...config, wedgeZones: [{ ...zone, depth: 0.3 }] }), 'shallower than the band').toEqual(['CLOSED', 0.3]);
+    expect(wedgeView({ wedgeTimer: 0 }, config)!.zones[0]).toEqual(zone);
   });
 });

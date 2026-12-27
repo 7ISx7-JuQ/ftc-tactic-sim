@@ -7,6 +7,7 @@
 //         글자 / 배지는 보기 회전을 상쇄해 화면 기준으로 똑바로 그린다.
 
 import {
+  FIELD_SIZE,
   FLOWER_IDS,
   PIECE_PHYSICS,
   getBumperZoneOBB,
@@ -61,7 +62,9 @@ import {
   localToField,
   robotBadge,
   robotLabelOffset,
+  wedgeView,
 } from './robotLayout';
+import type { WedgeView } from './robotLayout';
 import {
   FIELD_MARGIN_INCH,
   PX_PER_INCH,
@@ -97,6 +100,10 @@ const SCENE_COLORS = {
   intakeIdleStroke: 'rgba(21, 128, 61, 0.45)',
   intakeActive: 'rgba(22, 163, 74, 0.55)',
   intakeActiveStroke: '#15803d',
+  // 쐐기 (24-5): 인테이크와 같은 초록 + 점선 테두리(접힌 띠는 얇아서 테두리 없이 밝게), 벽을 넘은 부분은 흰 빗금
+  wedge: { CLOSED: '#4ade80', OPENING: 'rgba(22, 163, 74, 0.3)', OPEN: 'rgba(22, 163, 74, 0.7)' } as Record<WedgeView['phase'], string>,
+  wedgeStroke: '#14532d',
+  wedgeHatch: '#ffffff',
   gardenMark: '#16a34a',
   tray: 'rgba(255, 255, 255, 0.85)',
   traySlot: 'rgba(17, 24, 39, 0.25)',
@@ -603,6 +610,60 @@ function drawIntakeProgress(ctx: CanvasRenderingContext2D, frame: DeepReadonly<T
   ctx.restore();
 }
 
+// 지금 그릴 쐐기 다각형 (필드 좌표). 쐐기 없는 로봇은 빈 목록
+function wedgePolygons(robot: DeepReadonly<RobotState>, config: RobotConfig, body: OBB): Point2[][] {
+  return (wedgeView(robot, config)?.zones ?? []).flatMap((zone) => {
+    const obb = getBumperZoneOBB(body, zone);
+    return obb ? [obbCorners(obb)] : [];
+  });
+}
+
+/**
+ * 쐐기 (24-5): 폈는지 늘 보이게 접힘(얇은 띠) / 펴는 중(반투명, 자라남) / 다 펴짐(진하게). 앞 변의 굵은 선에 묻히지 않도록 몸체 뒤에 그린다.
+ * 펴는 중 / 펴짐에서 벽을 넘은 부분은 빗금 = 실제로는 부딪히는 자세 (표시만 — 접힌 띠는 실제 길이가 아니므로 빗금 없음)
+ */
+function drawWedge(ctx: CanvasRenderingContext2D, robot: DeepReadonly<RobotState>, config: RobotConfig, body: OBB): void {
+  const wedge = wedgeView(robot, config);
+  if (!wedge) return;
+  ctx.save();
+  for (const corners of wedgePolygons(robot, config, body)) {
+    pathPolygon(ctx, corners);
+    ctx.fillStyle = SCENE_COLORS.wedge[wedge.phase];
+    ctx.fill();
+    if (wedge.phase === 'CLOSED') continue;
+    if (corners.some((p) => p.x < 0 || p.y < 0 || p.x > FIELD_SIZE || p.y > FIELD_SIZE)) hatchOutsideField(ctx, corners);
+    pathPolygon(ctx, corners);
+    ctx.setLineDash([4, 2]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = SCENE_COLORS.wedgeStroke;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+// 구역 중 필드 밖 부분에만 빗금 (지금 경로 = 구역 다각형)
+function hatchOutsideField(ctx: CanvasRenderingContext2D, corners: readonly Point2[]): void {
+  const [a, , c] = corners; // 마주 보는 두 꼭짓점
+  const [x, y] = [(a.x + c.x) / 2, (a.y + c.y) / 2];
+  const r = Math.hypot(a.x - c.x, a.y - c.y) / 2;
+  ctx.save();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.rect(inchToPx(x - r), inchToPx(y - r), inchToPx(2 * r), inchToPx(2 * r));
+  ctx.rect(0, 0, inchToPx(FIELD_SIZE), inchToPx(FIELD_SIZE));
+  ctx.clip('evenodd');
+  ctx.beginPath();
+  for (let d = -2 * r; d <= 2 * r; d += 1.2) {
+    ctx.moveTo(inchToPx(x + d - r), inchToPx(y + r));
+    ctx.lineTo(inchToPx(x + d + r), inchToPx(y - r));
+  }
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = SCENE_COLORS.wedgeHatch;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawRobotBody(
   ctx: CanvasRenderingContext2D,
   robot: DeepReadonly<RobotState>,
@@ -643,6 +704,8 @@ function drawRobotBody(
   pathPolygon(ctx, headingArrow(config.length).map((p) => localToField(robot, p)));
   ctx.fillStyle = SCENE_COLORS.heading;
   ctx.fill();
+
+  drawWedge(ctx, robot, config, body);
 
   // 적재물 받침 (밝은 바탕: 진영색 NECTAR도 몸체와 구분) + 적재 한도만큼 빈 칸 윤곽
   const tray = carriedTray(config.length);
@@ -748,19 +811,20 @@ function drawBadge(ctx: CanvasRenderingContext2D, robot: DeepReadonly<RobotState
   if (!badge) return;
   const k = view.scale * PX_PER_INCH;
   const size = BADGE_SIZE_INCH * k;
+  const wedges = wedgePolygons(robot, config, getRobotOBB(robot, config)); // 배지가 쐐기를 가리지 않게 (24-5)
   ctx.save();
   ctx.globalAlpha = badge.alpha;
   const img = badgeImage(badge.key);
   if (img) {
     // 몸체의 화면 윗꼭짓점 바로 위 (회전과 무관하게 몸체와 겹치지 않는 가장 가까운 위치)
-    const at = badgeCenter(robot, config, view, size);
+    const at = badgeCenter(robot, config, view, size, wedges);
     ctx.drawImage(img, at.x - size / 2, at.y - size / 2, size, size);
   } else {
     const text = BADGE_FALLBACK_TEXT[badge.key];
     ctx.font = canvasFont(Math.max(8, Math.round(size / 3)));
     const w = Math.max(size, ctx.measureText(text).width + 8);
     const h = size * 0.6;
-    const at = badgeCenter(robot, config, view, h);
+    const at = badgeCenter(robot, config, view, h, wedges);
     ctx.beginPath();
     ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, h / 3);
     ctx.fillStyle = SCENE_COLORS.badgeBg;
