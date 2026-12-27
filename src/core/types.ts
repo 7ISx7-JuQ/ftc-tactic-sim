@@ -36,10 +36,10 @@ export interface RobotConfig {
   intakeDelay: number;      // 흡입 딜레이 (ms)
   canIntakeNectar: boolean; // Nectar 흡입 가능 여부 (false면 NECTAR 적재 불가)
   maxControlledPieces: number; // 최대 적재 수 (POLLEN/NECTAR 합산). 실제 한도 = min(이 값, 룰 상한 4)
-  // 인테이크 구역 목록 (개수 무제한, 빈 배열 = 흡입 불가). 바닥 흡입과 FLOWER 하단 추출 모두 이 구역 기준
+  // 인테이크 구역 목록 (개수 무제한, 빈 배열 = 흡입 불가). 바닥 흡입과 FLOWER 하단 추출(쐐기 없는 로봇) 기준
   // FRONT / ANY 등은 collision.ts의 createIntakeZonePreset()으로 생성
   intakeZones: BumperZone[];
-  // 쐐기 (FLOWER 빼오기 장치, 24-1. 엔진 적용은 24-2)
+  // 쐐기 (FLOWER 빼오기 장치, 24-1): 있으면 다 편 쐐기 구역으로만 FLOWER에서 빼오고, 펴는 중 / 편 쐐기에 걸친 바닥 기물은 줍지 못함 (24-2)
   wedgeZones: BumperZone[]; // 편 쐐기가 닿는 범위 (인테이크 구역과 같은 형식, 깊이 = 차체 끝 ~ 편 쐐기 끝). 빈 배열 = 쐐기 없음
   wedgeDeployDelay: number; // 쐐기를 다 펴는 데 걸리는 시간 (ms)
 
@@ -215,6 +215,9 @@ export interface RobotState {
   intakeContactTimer: number; // 유효 흡입 영역 내 기물 접촉 유지 시간 누적치 (초)
   intakeTargetPieceId: string | null; // 현재 접촉 흡입 중인 기물 식별자
   controlledPieces: GamePiece[]; // FIFO 적재함 (0번이 다음에 나감), 최대 길이 = 로봇 적재 한도
+  // 쐐기 (24-2): null = 접힘, > 0 = 펴는 중 남은 시간(초), 0 = 다 펴짐. actionState와 별개로 유지된다.
+  // 쐐기 없는 로봇에는 항목 자체가 없다 (체크섬이 프레임 JSON이라 null을 넣으면 이전 경기 파일이 모두 불일치가 됨)
+  wedgeTimer?: number | null;
 }
 
 // 틱별 행동 요청 (입력 계층 → 엔진, 명세서 3.6). FLOWER_READY / FLOWER_LOWERING은 엔진 상태이며 요청 값이 아님

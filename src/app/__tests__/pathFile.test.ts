@@ -20,14 +20,14 @@ const config: RobotConfig = {
 const flower = FLOWER_CIRCLES[1];
 const atFlower = { x: flower.center.x, y: flower.center.y + flower.radius + 0.5 + 9, heading: -Math.PI / 2 };
 
-interface Input { vx?: number; omega?: number; request?: ActionRequest }
-function run(scenario: Partial<ScenarioConfig>, ticks: number, r1: (tick: number) => Input): SimulationEngine {
-  const engine = new SimulationEngine(config, { ...config, id: 'robot2' }, fixedRateShotJudge(0), 'RED', {
+interface Input { vx?: number; omega?: number; request?: ActionRequest; wedge?: boolean }
+function run(scenario: Partial<ScenarioConfig>, ticks: number, r1: (tick: number) => Input, over: Partial<RobotConfig> = {}): SimulationEngine {
+  const engine = new SimulationEngine({ ...config, ...over }, { ...config, id: 'robot2' }, fixedRateShotJudge(0), 'RED', {
     allianceColor: 'RED', rngSeed: 7, r2Spawn: { x: 110, y: 100, heading: 0 }, ...scenario,
   });
   for (let t = 0; t < ticks; t++) {
     const c = r1(t);
-    engine.step({ targetVx: c.vx ?? 0, targetVy: 0, targetOmega: c.omega ?? 0, actionState: c.request ?? 'IDLE' });
+    engine.step({ targetVx: c.vx ?? 0, targetVy: 0, targetOmega: c.omega ?? 0, actionState: c.request ?? 'IDLE', wedgeToggle: c.wedge });
   }
   return engine;
 }
@@ -103,4 +103,15 @@ describe('동선 파일 (23-2)', () => {
     expect(text.length).toBeLessThan(400_000);
     expect(parseMatchRecipe(text, DEFAULT_DRAFT_VALUES)).toEqual({ ok: false, error: { code: 'NOT_RECIPE' } });
   }, 60_000);
+
+  it('E. 쐐기 (24-2): WEDGE_OPEN / READY / CLOSE, 펴는 시간 0이면 OPEN과 READY가 같은 틱, 쐐기 없는 로봇은 없음', () => {
+    const wedge = { wedgeZones: [{ side: 'FRONT' as const, offset: 0, width: 6, depth: 4 }], wedgeDeployDelay: 500 };
+    const events = (presses: number[], over: Partial<RobotConfig>) =>
+      build(run({ r1Spawn: atFlower, r1Loadout: [] }, 65, t => ({ request: 'INTAKING', wedge: presses.includes(t + 1) }), over)).robots.robot1.events;
+    const picks = (...ticks: number[]) => ticks.map(tick => ({ tick, type: 'PICKUP', piece: 'POLLEN', from: 'FLOWER' }));
+    expect(events([1, 60], wedge)).toEqual([{ tick: 1, type: 'WEDGE_OPEN' }, { tick: 25, type: 'WEDGE_READY' }, ...picks(30, 36, 42, 48), { tick: 60, type: 'WEDGE_CLOSE' }]);
+    expect(events([1, 10], wedge)).toEqual([{ tick: 1, type: 'WEDGE_OPEN' }, { tick: 10, type: 'WEDGE_CLOSE' }]); // 다 펴기 전에 접음
+    expect(events([1], { ...wedge, wedgeDeployDelay: 0 }).slice(0, 3)).toEqual([{ tick: 1, type: 'WEDGE_OPEN' }, { tick: 1, type: 'WEDGE_READY' }, ...picks(6)]);
+    expect(events([1], {})).toEqual(picks(6, 12, 18, 24));
+  });
 });

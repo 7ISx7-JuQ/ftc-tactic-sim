@@ -1870,4 +1870,134 @@ describe('SimulationEngine 통합 회귀 테스트', () => {
       assert(stop.state === 'IN_GARDEN' && stop.y > 140.6 && end.scoreBreakdown!.gardenPieceIds.join() === roll.id && end.scoreBreakdown!.garden === 1, `counted where it stops (y ${stop.y.toFixed(2)})`);
     }
   }, TEST_TIMEOUT_MS);
+
+  describe('AH. 쐐기 (24-2): 토글 / 펴는 시간, FLOWER는 다 편 쐐기로만, 편 쐐기에 걸친 바닥 공은 못 주움', () => {
+    // 18 × 18 in 정지 로봇, intakeDelay 100, 인테이크 앞면 18 × 1 in, 쐐기 앞면 가운데 폭 6 · 깊이 4 in, 펴는 시간 500 ms (명세서 2.6.3 / 3.3 기대 틱)
+    const ZONE: BumperZone = { side: 'FRONT', offset: 0, width: 6, depth: 4 };
+    const WEDGE: Partial<RobotConfig> = { wedgeZones: [ZONE] };
+    const wedgeCfg = (over: Partial<RobotConfig> = {}) => cfg('robot1', { intakeZones: createIntakeZonePreset('FRONT', { length: 18, width: 18 }, 1), ...over });
+    const wedgeEng = (over: Partial<RobotConfig>, r1Spawn: RobotPose, sc: Partial<ScenarioConfig> = {}) =>
+      eng({ r1Spawn, r2Spawn: pose(110, 100), ...EMPTY_R1, ...sc }, wedgeCfg(over));
+    // 누른 틱(step 뒤의 틱 번호)마다 토글하며 n틱 진행 → 적재가 는 틱
+    const play = (e: SimulationEngine, press: number[], n: number, intakeFrom = 1) => {
+      const got: number[] = [];
+      for (let t = 1; t <= n; t++) {
+        const before = e.r1.controlledPieces.length;
+        e.step({ ...(t >= intakeFrom ? INTAKE : inp('IDLE')), wedgeToggle: press.includes(t) });
+        if (e.r1.controlledPieces.length > before) got.push(t);
+      }
+      return got;
+    };
+    // FLOWER 2 (48, 2)를 앞면으로 보고 gap 만큼 떨어진 자세
+    const F2 = FLOWER_CIRCLES[1];
+    const atFlower = (gap = 0.5) => pose(F2.center.x, F2.center.y + F2.radius + gap + 9, -Math.PI / 2);
+    const flowerTicks = (over: Partial<RobotConfig>, press: number[], gap = 0.5, intakeFrom = 1) => play(wedgeEng(over, atFlower(gap)), press, 90, intakeFrom);
+
+    it('FLOWER 추출 틱', () => {
+      expect(flowerTicks({}, [])).toEqual([6, 12, 18, 24]);
+      expect(flowerTicks({}, [1])).toEqual([6, 12, 18, 24]); // 쐐기 없는 로봇은 버튼을 무시
+      expect(flowerTicks(WEDGE, [])).toEqual([]);
+      expect(flowerTicks(WEDGE, [1])).toEqual([30, 36, 42, 48]);
+      expect(flowerTicks(WEDGE, [1], 0.5, 51)).toEqual([56, 62, 68, 74]);
+      expect(flowerTicks(WEDGE, [1], 0.5, 1000)).toEqual([]); // 펴기만 해서는 빼오지 않음
+      expect(flowerTicks(WEDGE, [1, 38])).toEqual([30, 36]);
+      expect(flowerTicks(WEDGE, [1, 10, 11])).toEqual([40, 46, 52, 58]); // 다시 펴면 처음부터
+      expect(flowerTicks(WEDGE, [1], 3)).toEqual([30, 36, 42, 48]);
+      expect(flowerTicks(WEDGE, [1], 4)).toEqual([]); // 닿기만 함
+      expect(flowerTicks({ wedgeZones: [{ ...ZONE, side: 'BACK' }] }, [1])).toEqual([]);
+      expect(flowerTicks({ ...WEDGE, wedgeDeployDelay: 0 }, [1])).toEqual([6, 12, 18, 24]);
+    });
+
+    // (30, 110)에서 +x를 보는 로봇의 앞면에서 0.1 in 떨어진 POLLEN, 앞면 가운데에서 dy만큼 옆
+    const floorEng = (over: Partial<RobotConfig>, dy = 0) =>
+      wedgeEng(over, pose(30, 110), { gardenPiecesCount: { ally: 7, opponent: 4 }, floorPieces: [{ type: 'POLLEN', x: 40.5, y: 110 + dy }] });
+    it('바닥 공: 편 쐐기 / 펴는 중인 쐐기에 걸치면 못 줍고, 접힘 / 벗어남 / 다른 면이면 줍는다', () => {
+      const ticks = (over: Partial<RobotConfig>, press: number[], dy = 0) => play(floorEng(over, dy), press, 60);
+      expect(ticks({}, [1])).toEqual([5]);
+      expect(ticks(WEDGE, [])).toEqual([5]);
+      expect(ticks(WEDGE, [1])).toEqual([]);
+      expect(ticks(WEDGE, [4])).toEqual([]); // 줍던 중에 펴면 접촉 시간을 버림
+      expect(ticks(WEDGE, [1, 20])).toEqual([24]);
+      expect(ticks(WEDGE, [1], 4.3)).toEqual([]);
+      expect(ticks(WEDGE, [1], 4.5)).toEqual([5]);
+      expect(ticks({ wedgeZones: [{ ...ZONE, side: 'BACK' }] }, [1])).toEqual([5]);
+      expect(ticks({ wedgeZones: [{ ...ZONE, width: 18 }] }, [1], 8)).toEqual([]);
+
+      const e = floorEng(WEDGE);
+      play(e, [4], 3);
+      expect(e.r1.intakeTargetPieceId).not.toBeNull();
+      e.step({ ...INTAKE, wedgeToggle: true });
+      expect([e.r1.intakeTargetPieceId, e.r1.intakeContactTimer]).toEqual([null, 0]);
+    });
+
+    it('막힌 바닥 공은 차체에 밀리고, FLOWER 추출을 가로막지 않는다', () => {
+      // 쐐기에 걸친 공 + 앞의 FLOWER: 쐐기 없는 로봇은 바닥 공 먼저(5틱), 편 쐐기 로봇은 FLOWER에서
+      const both = (over: Partial<RobotConfig>, press: number[]) => {
+        const e = wedgeEng(over, atFlower(), { gardenPiecesCount: { ally: 7, opponent: 4 }, floorPieces: [{ type: 'POLLEN', x: F2.center.x + 4, y: 3 }] });
+        const ball = e.pieces.find(p => p.state === 'ON_FIELD' && p.y === 3)!.id;
+        return { ticks: play(e, press, 60), ballState: e.pieces.find(p => p.id === ball)!.state };
+      };
+      expect(both({}, [])).toMatchObject({ ticks: [5, 11, 17, 23], ballState: 'CONTROLLED' });
+      expect(both(WEDGE, [1])).toEqual({ ticks: [30, 36, 42, 48], ballState: 'ON_FIELD' });
+
+      const push = floorEng(WEDGE);
+      for (let t = 1; t <= 50; t++) push.step({ ...inp('INTAKING', 40), wedgeToggle: t === 1 });
+      const ball = push.pieces.find(p => p.state === 'ON_FIELD' && Math.abs(p.y - 110) < 1)!;
+      expect(push.r1.controlledPieces).toHaveLength(0);
+      expect(ball.x).toBeGreaterThanOrEqual(push.r1.x + 9 + 1.4 - 0.01);
+      expect(ball.x).toBeGreaterThan(50);
+    });
+
+    it('상태: 접힘 null → 남은 시간 → 0, 바로 접힘. 주행 / 발사 / 행동 상태와 별개', () => {
+      const e = wedgeEng(WEDGE, pose(40, 110), { r1Loadout: undefined, gardenPiecesCount: undefined });
+      const plain = wedgeEng({}, pose(40, 110), { r1Loadout: undefined, gardenPiecesCount: undefined });
+      expect(e.getFrame(0)!.r1.wedgeTimer).toBeNull();
+      const timers: (number | null | undefined)[] = [];
+      for (let t = 1; t <= 120; t++) {
+        const drive = t <= 30 ? inp('IDLE', 50, 10, 1) : SHOOT;
+        e.step({ ...drive, wedgeToggle: t === 1 || t === 60 || t === 65 });
+        plain.step(drive);
+        timers.push(e.r1.wedgeTimer);
+        // 쐐기를 빼면 쐐기 없는 로봇과 같은 상태 (속도 / 발사 딜레이 / 적재)
+        const rest: Partial<RobotState> = { ...e.getFrame(t)!.r1 as RobotState };
+        delete rest.wedgeTimer;
+        expect(rest).toEqual(plain.getFrame(t)!.r1);
+      }
+      expect(timers[0]).toBeCloseTo(0.48, 9);
+      expect(timers[23]).toBeCloseTo(0.02, 9);
+      expect([timers[24], timers[58], timers[59], timers[63]]).toEqual([0, 0, null, null]);
+      expect(timers[64]).toBeCloseTo(0.48, 9);
+      expect(e.r1.controlledPieces.length).toBeLessThan(4); // 펴진 채 실제로 발사함
+    });
+
+    it('쐐기 없는 로봇의 프레임에는 항목이 없고, 버튼을 눌러도 프레임이 같다', () => {
+      const pressed = wedgeEng({}, atFlower());
+      const plain = wedgeEng({}, atFlower());
+      play(pressed, [1, 7, 20], 40);
+      play(plain, [], 40);
+      expect(JSON.stringify(pressed.timeline)).toBe(JSON.stringify(plain.timeline));
+      expect(JSON.stringify(pressed.timeline)).not.toContain('wedgeTimer');
+      // 쐐기 로봇과 함께 뛰는 쐐기 없는 로봇도
+      expect(wedgeEng(WEDGE, atFlower()).getFrame(0)!.r2).not.toHaveProperty('wedgeTimer');
+    });
+
+    it('되감아 이으면 펴던 시간이 이어지고, 정착 구간에서는 갱신하지 않는다', () => {
+      const straight = wedgeEng(WEDGE, atFlower());
+      play(straight, [1], 60);
+      const resumed = wedgeEng(WEDGE, atFlower());
+      play(resumed, [1, 15], 40);
+      resumed.scrubTo(10); // 펴는 중 (15틱에 접기 전)
+      expect(resumed.r1.wedgeTimer).toBeCloseTo(0.3, 9);
+      for (let t = 11; t <= 60; t++) resumed.step(INTAKE);
+      expect(JSON.stringify(resumed.timeline)).toBe(JSON.stringify(straight.timeline));
+
+      const end = wedgeEng(WEDGE, pose(40, 110));
+      end.inputProvider = tick => ({ r1: { ...inp('IDLE', 50 * Math.sin(tick / 40)), wedgeToggle: tick === 5990 } }); // 5991틱에 폄
+      end.runFullMatch();
+      const at = end.getFrame(6000)!.r1.wedgeTimer;
+      expect(at).toBeCloseTo(0.3, 9);
+      expect(end.endFrame!.tick).toBeGreaterThan(6000);
+      expect(end.endFrame!.r1.wedgeTimer).toBe(at);
+    }, TEST_TIMEOUT_MS);
+  });
 });

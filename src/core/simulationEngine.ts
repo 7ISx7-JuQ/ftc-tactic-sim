@@ -199,6 +199,7 @@ export interface RobotDriveInput {
   // 리프트(FLOWER_SETUP → READY → DROPPING → LOWERING, 명세서 2.6.3): FLOWER_SETUP / FLOWER_DROPPING 요청은
   // 리프트 유지, 그 외 요청은 리프트 상태에서 내림 요청으로 해석
   actionState: ActionRequest;
+  wedgeToggle?: boolean; // 이 틱에 쐐기 버튼을 누름: 접힘 → 펴기 시작, 펴는 중 / 펴짐 → 접힘 (24-2). 쐐기 없는 로봇은 무시
 }
 
 // runFullMatch()용 틱별 입력 스케줄 (tick = 이번 step 직전의 currentTick)
@@ -608,7 +609,12 @@ function getIntakeZoneOBBs(body: OBB, config: RobotConfig): OBB[] {
   return bumperZoneOBBs(body, config.intakeZones);
 }
 
-// 범퍼 구역 목록 → 필드 좌표 OBB (흡입 구역 / FLOWER 투입 방향 구역 공용)
+// 쐐기가 있는 로봇인지 (24-2, 명세서 2.6.3): 쐐기 구역이 하나라도 있음
+function hasWedge(config: RobotConfig): boolean {
+  return (config.wedgeZones?.length ?? 0) > 0;
+}
+
+// 범퍼 구역 목록 → 필드 좌표 OBB (흡입 구역 / FLOWER 투입 방향 구역 / 쐐기 구역 공용)
 function bumperZoneOBBs(body: OBB, list: readonly RobotConfig['intakeZones'][number][] | undefined): OBB[] {
   const zones: OBB[] = [];
   for (const zone of list ?? []) {
@@ -637,7 +643,7 @@ function resolveSpawnPose(pose: RobotPose | undefined, fallback: RobotPose): Rob
   return fallback;
 }
 
-function createRobotState(pose: RobotPose): RobotState {
+function createRobotState(pose: RobotPose, config: RobotConfig): RobotState {
   return {
     x: pose.x,
     y: pose.y,
@@ -651,6 +657,7 @@ function createRobotState(pose: RobotPose): RobotState {
     intakeContactTimer: 0,
     intakeTargetPieceId: null,
     controlledPieces: [],
+    ...(hasWedge(config) ? { wedgeTimer: null } : {}), // 쐐기 없는 로봇에는 항목을 만들지 않음 (체크섬 불변)
   };
 }
 
@@ -836,8 +843,8 @@ export class SimulationEngine {
     this.rpAchieved = { swarm: false, pollinator1: false, pollinator2: false };
     this.scoreBreakdown = null;
 
-    this.r1 = createRobotState(resolveSpawnPose(sc?.r1Spawn, DEFAULT_SPAWN_POSES[alliance].robot1));
-    this.r2 = createRobotState(resolveSpawnPose(sc?.r2Spawn, DEFAULT_SPAWN_POSES[alliance].robot2));
+    this.r1 = createRobotState(resolveSpawnPose(sc?.r1Spawn, DEFAULT_SPAWN_POSES[alliance].robot1), this.r1Config);
+    this.r2 = createRobotState(resolveSpawnPose(sc?.r2Spawn, DEFAULT_SPAWN_POSES[alliance].robot2), this.r2Config);
 
     // (0) 시작 자세 사전 보정 (명세서 3.8): GUI 검증을 거치지 않은 겹친 시작 자세에 대비해, 기물을 놓기 전에
     //     로봇–환경 / 로봇–로봇 겹침을 틱마다 쓰는 로봇 충돌 해결로 해소 (시간 진행 없음). 겹침이 없으면 아무것도 바꾸지 않음.
@@ -989,6 +996,10 @@ export class SimulationEngine {
     this.settling = this.currentTick >= MATCH_TICKS;
 
     this.activateGardenPieces();
+
+    // Step 0: 쐐기 펴기 / 접기 (24-2). 행동 요청과 별개라 먼저, 로봇마다 한 번. 0:00 뒤 정착 구간에서는 갱신하지 않음
+    this.r1 = this.stepWedge(this.r1, in1, this.r1Config);
+    this.r2 = this.stepWedge(this.r2, in2, this.r2Config);
 
     // Step 1: 행동 요청 반영 + 기구학 적분 + Stationary Lock 제동/타이머
     this.r1 = this.stepRobotMotion(this.applyActionRequest(this.r1, in1, this.r1Config), in1, this.r1Config);
@@ -1293,6 +1304,16 @@ export class SimulationEngine {
     return { ...robot, actionState: nextState, stateTimer: 0, isBraking: false, intakeContactTimer: 0, intakeTargetPieceId: null };
   }
 
+  // 쐐기 토글 (24-2): 접힘에서 누르면 누른 틱부터 펴는 시간을 세고, 펴는 중 / 펴짐에서 누르면 바로 접힘 (다시 펴면 처음부터)
+  private stepWedge(robot: RobotState, input: RobotDriveInput, config: RobotConfig): RobotState {
+    if (!hasWedge(config)) return robot;
+    const before = robot.wedgeTimer ?? null;
+    let timer = before;
+    if (input.wedgeToggle) timer = before === null ? Math.max(0, config.wedgeDeployDelay) / 1000 : null;
+    if (timer !== null) timer = timer - DT > EPSILON ? timer - DT : 0;
+    return timer === before ? robot : { ...robot, wedgeTimer: timer };
+  }
+
   private toIdleState(robot: RobotState): RobotState {
     return { ...robot, actionState: 'IDLE', stateTimer: 0, isBraking: false, intakeContactTimer: 0, intakeTargetPieceId: null };
   }
@@ -1377,25 +1398,31 @@ export class SimulationEngine {
 
     const body = getRobotOBB(robot, config);
     const zones = getIntakeZoneOBBs(body, config);
+    // 쐐기 (24-2): 펴는 중 / 펴짐이면 쐐기에 걸친 바닥 기물을 막고, FLOWER는 다 편 쐐기 구역으로만. 쐐기 없는 로봇은 인테이크 구역 그대로
+    const wedge = hasWedge(config);
+    const wedgeTimer = robot.wedgeTimer ?? null;
+    const openWedgeZones = wedge && wedgeTimer !== null ? bumperZoneOBBs(body, config.wedgeZones) : [];
+    const flowerZones = !wedge ? zones : wedgeTimer === 0 ? openWedgeZones : [];
 
-    // (a) 바닥 기물: 정사영 원이 인테이크 구역 중 하나와 겹치는 ON_FIELD 기물
+    // (a) 바닥 기물: 정사영 원이 인테이크 구역 중 하나와 겹치는 ON_FIELD 기물 (쐐기에 걸친 기물 제외)
     const floorCandidates: GamePiece[] = [];
     for (const piece of this.pieces) {
       if (piece.state !== 'ON_FIELD') continue;
       if (piece.type === 'NECTAR' && !config.canIntakeNectar) continue;
       if (!circleOverlapsAnyZone(zones, piece, PIECE_PHYSICS[piece.type].radius)) continue;
+      if (circleOverlapsAnyZone(openWedgeZones, piece, PIECE_PHYSICS[piece.type].radius)) continue; // 쐐기 턱을 넘지 못함
       this.trapPiece(piece, robot, body);
       floorCandidates.push(piece);
     }
 
-    // (b) FLOWER: 원통 정사영 원이 인테이크 구역 중 하나와 겹침 + slot[0] POLLEN
+    // (b) FLOWER: 원통 정사영 원이 추출 구역(인테이크, 쐐기 로봇은 다 편 쐐기) 중 하나와 겹침 + slot[0] POLLEN
     let flowerTarget: { flower: FlowerState; distance: number } | null = null;
     for (let i = 0; i < FLOWER_CIRCLES.length; i++) {
       const flower = this.field.flowers[i];
       const bottom = flower.pieces[0];
       if (!bottom || bottom.type !== 'POLLEN') continue; // slot[0] 비었으면 잼 (추출 차단)
       const circle = FLOWER_CIRCLES[i];
-      if (!circleOverlapsAnyZone(zones, circle.center, circle.radius)) continue;
+      if (!circleOverlapsAnyZone(flowerZones, circle.center, circle.radius)) continue;
       // 여러 FLOWER가 동시에 걸리면 차체에 가장 가까운 것을 우선
       const distance = distancePointToOBB(body, circle.center) - FLOWER_RADIUS;
       if (!flowerTarget || distance < flowerTarget.distance) flowerTarget = { flower, distance };

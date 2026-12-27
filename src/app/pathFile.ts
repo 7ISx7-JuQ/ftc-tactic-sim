@@ -24,7 +24,8 @@ export interface PathAction {
 /** 앞뒤 프레임 비교로 만든 사건. tick = 바뀐 뒤의 프레임 틱 */
 export type PathEvent =
   | { tick: number; type: 'PICKUP'; piece: GamePiece['type']; from: 'FLOOR' | 'FLOWER' }
-  | { tick: number; type: 'SHOT' | 'FLOWER_DROP'; piece: GamePiece['type'] };
+  | { tick: number; type: 'SHOT' | 'FLOWER_DROP'; piece: GamePiece['type'] }
+  | { tick: number; type: 'WEDGE_OPEN' | 'WEDGE_READY' | 'WEDGE_CLOSE' }; // 쐐기 (24-2): 펴기 시작 / 다 펴짐 / 접음
 
 export interface PathRobot {
   teamNumber: string;
@@ -72,12 +73,19 @@ function pathActions(frames: readonly Frame[], slot: Slot): PathAction[] {
   return out;
 }
 
-/** 적재함에서 나감 = 발사 또는 FLOWER 투입, 새로 들어옴 = 줍기 (0틱에 이미 실린 기물은 사건이 아님) */
+/**
+ * 적재함에서 나감 = 발사 또는 FLOWER 투입, 새로 들어옴 = 줍기 (0틱에 이미 실린 기물은 사건이 아님).
+ * 쐐기 = wedgeTimer의 변화 (엔진이 틱에서 쐐기를 먼저 처리하므로 같은 틱의 줍기보다 앞에 적음)
+ */
 function pathEvents(frames: readonly Frame[], slot: Slot): PathEvent[] {
   const out: PathEvent[] = [];
   const stateOf = (frame: Frame, id: string) => frame.pieces.find(p => p.id === id)?.state;
   for (let tick = 1; tick < frames.length; tick++) {
     const [before, after] = [frames[tick - 1], frames[tick]];
+    const [wedgeWas, wedge] = [before[slot].wedgeTimer ?? null, after[slot].wedgeTimer ?? null];
+    if (wedgeWas === null && wedge !== null) out.push({ tick, type: 'WEDGE_OPEN' });
+    if (wedgeWas !== 0 && wedge === 0) out.push({ tick, type: 'WEDGE_READY' });
+    if (wedgeWas !== null && wedge === null) out.push({ tick, type: 'WEDGE_CLOSE' });
     const [had, has] = [before[slot].controlledPieces, after[slot].controlledPieces];
     for (const p of had) {
       if (has.some(q => q.id === p.id)) continue;
