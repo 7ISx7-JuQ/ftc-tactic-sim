@@ -9,7 +9,7 @@ A 2D tactic simulator for the **FTC BioBuzz TELEOP period** (2:00). Drive your t
 ![FTC TacticSim during a match](docs/images/match.png)
 
 - 50 Hz deterministic engine: the same setup and inputs always give the same match.
-- Your robot specs: size, speed, intake zones and shooters (none / POLLEN only / shared / one per piece; launch height, angle, sweet spot). Hit maps are generated automatically and cached.
+- Your robot specs: size, speed, intake zones, an optional wedge for pulling POLLEN out of FLOWERS, and shooters (none / POLLEN only / shared / one per piece; launch height, angle, sweet spot). Hit maps are generated automatically and cached.
 - Scenario: ALLIANCE, what autonomous left behind (HIVE, FLOWERS, GARDENS, loadouts, floor pieces, auto TIPs and moves) and start poses — set it on the field itself with **EDIT ON FIELD**.
 - Review and branches: scrub, replay at 0.25–2×, branch from an earlier moment (up to 16 branches) and compare results.
 - Save and share: keep robots, scenarios, setups and matches by name in your browser, or share them as small JSON files. The last match is saved automatically.
@@ -35,6 +35,7 @@ The **?** button on the right edge opens the in-app help (controls, branches, fi
 | Move / turn | Left stick / right stick ←→ | W A S D / ← → |
 | Intake / shoot | LT / RT | M / , |
 | Lift up · down / drop into FLOWER | A / B | . / / |
+| Wedge open · close (robots with a wedge) | RB | E |
 | Pause · resume | — | Space |
 
 Gamepad buttons (and left / right sticks) can be changed per slot under **SETTINGS → Devices**.
@@ -74,7 +75,7 @@ Free for **non-commercial** use under the [PolyForm Noncommercial License 1.0.0]
 ![경기 중인 FTC TacticSim](docs/images/match.png)
 
 - 50 Hz 결정론적 엔진: 같은 설정과 입력이면 항상 같은 경기가 나옵니다.
-- 우리 로봇 제원: 크기, 속도, 흡입 구역, 슈터(없음 / POLLEN 전용 / 공용 1개 / 기물별 2개, 발사구 높이 · 발사각 · 스윗스팟). 명중 확률표는 자동으로 만들어지고 저장됩니다.
+- 우리 로봇 제원: 크기, 속도, 흡입 구역, 쐐기(FLOWER에서 POLLEN을 빼오는 장치, 선택), 슈터(없음 / POLLEN 전용 / 공용 1개 / 기물별 2개, 발사구 높이 · 발사각 · 스윗스팟). 명중 확률표는 자동으로 만들어지고 저장됩니다.
 - 시나리오: ALLIANCE, 오토가 남긴 상태(HIVE, FLOWER, GARDEN, 적재물, 바닥 기물, 오토 TIP · 이동), 시작 자세 — **필드에서 편집**으로 필드 위에서 바로 정합니다.
 - 복기와 가지: 타임라인 이동, 0.25 ~ 2배속 재생, 이전 시점에서 분기(최대 16개)와 결과 비교.
 - 저장과 공유: 로봇 · 시나리오 · 전체 설정 · 경기를 브라우저에 이름 붙여 두거나 작은 JSON 파일로 공유합니다. 마지막 경기는 자동으로 저장됩니다.
@@ -100,6 +101,7 @@ Free for **non-commercial** use under the [PolyForm Noncommercial License 1.0.0]
 | 이동 / 회전 | 왼쪽 스틱 / 오른쪽 스틱 ←→ | W A S D / ← → |
 | 흡입 / 발사 | LT / RT | M / , |
 | 리프트 올림 · 내림 / FLOWER 투입 | A / B | . / / |
+| 쐐기 펴기 · 접기 (쐐기가 있는 로봇) | RB | E |
 | 일시정지 · 재개 | — | Space |
 
 게임패드 버튼(과 왼쪽 / 오른쪽 스틱)은 **환경 및 조작 → 장치**에서 슬롯별로 바꿀 수 있습니다.

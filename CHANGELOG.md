@@ -23,6 +23,7 @@ Match results differ from 1.x: the engine rules and several field values changed
 - **Side offset** of the shooter (the aim compensates for it).
 - **Driving with the lift up:** a lift speed limit (0 keeps the 1.x lock).
 - **FLOWER drop zones:** the sides of the robot that can drop into a FLOWER.
+- **Wedge** (optional): a device that opens under a FLOWER to pull POLLEN out, with its own zones and open time. One button opens and closes it (gamepad RB, keyboard E). The robot pulls from a FLOWER only while the wedge is fully open, and an open wedge blocks the floor pieces it covers. The field shows whether it is closed, opening or open, and a message appears when the wedge is why nothing is picked up. Robots without a wedge pull with the intake as before.
 - **Launch point** display option (a reticle where shots leave the robot), separate from the aim guide.
 
 ### Scenario
@@ -86,6 +87,7 @@ First release.
 - 슈터 **좌우 오프셋** (조준이 보정함).
 - **리프트를 올린 채 주행:** 리프트 상태 최고 속도 (0이면 1.x처럼 잠금).
 - **FLOWER 투입 방향 구역:** FLOWER에 넣을 수 있는 로봇 면.
+- **쐐기**(선택): FLOWER 밑으로 펴서 POLLEN을 빼오는 장치. 구역과 펴는 시간을 정하고, 버튼 하나로 펴고 접습니다 (게임패드 RB, 키보드 E). 다 펴야 FLOWER에서 빼올 수 있고, 편 쐐기에 걸친 바닥 기물은 주울 수 없습니다. 접힘 / 펴는 중 / 다 펴짐이 필드에 보이고, 쐐기 때문에 줍지 못하면 안내가 뜹니다. 쐐기가 없는 로봇은 전처럼 인테이크로 빼옵니다.
 - **사출구** 표시 옵션 (공이 로봇에서 출발하는 지점을 조준경으로, 조준선과 따로).
 
 ### 시나리오

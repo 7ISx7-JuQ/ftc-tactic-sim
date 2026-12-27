@@ -795,9 +795,10 @@ describe('config 창', () => {
 });
 
 describe('도움말', () => {
-  it('? 버튼으로 열고 Esc로 닫는다', async () => {
+  it('? 버튼으로 열고 Esc로 닫는다 (조작표에 쐐기 줄, 24-6)', async () => {
     await userEvent.click(button('Help'));
     await expect.element(page.getByRole('dialog', { name: 'FTC TacticSim help' })).toBeVisible();
+    await expect.element(page.getByRole('row', { name: 'Wedge open / close RB E' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await expect.element(page.getByRole('dialog', { name: 'FTC TacticSim help' })).not.toBeInTheDocument();
   });

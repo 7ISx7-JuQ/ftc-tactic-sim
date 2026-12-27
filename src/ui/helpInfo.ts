@@ -78,6 +78,7 @@ export function controlRows(mappings: GamepadMappings = DEFAULT_GAMEPAD_MAPPINGS
     { label: 'settings.keys.shoot', gamepad: g.shoot, keys: k([b.shoot]) },
     { label: 'settings.keys.lift', gamepad: g.lift, keys: k([b.lift]) },
     { label: 'settings.keys.drop', gamepad: g.drop, keys: k([b.drop]) },
+    { label: 'settings.keys.wedge', gamepad: g.wedge, keys: k([b.wedge]) },
     { label: 'settings.keys.pause', gamepad: '—', keys: 'Space' },
     { label: 'settings.keys.stepTick', gamepad: '—', keys: '← →' },
     { label: 'settings.keys.stepSecond', gamepad: '—', keys: 'Shift + ← →' },

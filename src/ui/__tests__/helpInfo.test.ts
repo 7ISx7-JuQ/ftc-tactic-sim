@@ -49,6 +49,7 @@ describe('도움말 / 버그 리포트 (v1.0.0)', () => {
     expect(rows.find(r => r.label === 'settings.keys.move')!.keys).toBe([b.forward, b.left, b.backward, b.right].map(keyCodeLabel).join(' '));
     expect(rows.find(r => r.label === 'settings.keys.shoot')).toMatchObject({ gamepad: 'RT', keys: keyCodeLabel(b.shoot) });
     expect(rows.find(r => r.label === 'settings.keys.lift')).toMatchObject({ gamepad: 'A', keys: keyCodeLabel(b.lift) });
-    expect(rows).toHaveLength(9);
+    expect(rows.find(r => r.label === 'settings.keys.wedge')).toMatchObject({ gamepad: 'RB', keys: keyCodeLabel(b.wedge) }); // 쐐기 (24-6)
+    expect(rows).toHaveLength(10);
   });
 });
