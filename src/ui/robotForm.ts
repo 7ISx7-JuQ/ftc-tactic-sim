@@ -93,7 +93,8 @@ export type NumericConfigKey =
   | 'shooterDelay'
   | 'flowerSetupDelay'
   | 'flowerDropDelay'
-  | 'liftMaxSpeed';
+  | 'liftMaxSpeed'
+  | 'wedgeDeployDelay';
 export type BallisticsFieldKey = 'launchHeight' | 'shooterPitch' | 'shooterOffset' | 'shooterLateralOffset' | 'v0NoisePercent' | 'headingNoiseRad' | 'pitchNoiseRad';
 
 /** 슈터 칸 (슈터마다 같은 항목, 13-3): 런타임 제원(발사 딜레이 / 터렛 한계) + 탄도 */
@@ -109,7 +110,7 @@ export type NectarFieldKey = `nectar.${ShooterFieldKey}`;
 export type NumberFieldKey = NumericConfigKey | 'turretLeft' | 'turretRight' | BallisticsFieldKey | NectarFieldKey;
 
 /** 그 슈터 자리의 칸 키: 주 슈터 = 칸 이름 그대로, NECTAR 슈터 = 'nectar.' 접두사 */
-export function shooterFieldKey(slot: ShooterSlot, key: ShooterFieldKey): NumberFieldKey {
+export function shooterFieldKey(slot: ShooterSlot, key: ShooterFieldKey): ShooterFieldKey | NectarFieldKey {
   return slot === 'MAIN' ? key : `nectar.${key}`;
 }
 
@@ -144,6 +145,7 @@ const MAIN_NUMBER_FIELDS: Readonly<Record<Exclude<NumberFieldKey, NectarFieldKey
   flowerDropDelay: { kind: 'timeMs', min: 0, max: 5000, integer: true },
   // 리프트 상태 최고 속도 (13-3, 0 = 리프트 중 정지 = v1)
   liftMaxSpeed: { kind: 'speed', min: 0, max: 200 },
+  wedgeDeployDelay: { kind: 'timeMs', min: 0, max: 5000, integer: true }, // 쐐기 펴는 시간 (24-1, 칸은 24-4)
   // 슈터 탄도 (09-9b). 발사구 지상고는 엔진 값 dz = 53.5 − h로 보관 → 범위도 dz 기준 (h 1 ~ 50 in)
   launchHeight: { kind: 'launchHeight', min: HIVE_RIM_Z - 50, max: HIVE_RIM_Z - 1 },
   shooterPitch: { kind: 'angle', min: deg(5), max: deg(85) },
@@ -183,12 +185,13 @@ export function zoneFieldSpec(field: ZoneField, side: BumperSide, config: Pick<R
   return { kind: 'length', min: -half, max: half };
 }
 
-/** 구역 목록: 흡입 구역 / 투입 방향 구역 (13-3, 같은 형식 · 같은 범위) */
-export type ZoneList = 'intakeZones' | 'flowerDropZones';
-export const ZONE_LISTS: readonly ZoneList[] = ['intakeZones', 'flowerDropZones'];
-const ZONE_KEY_PREFIX: Readonly<Record<ZoneList, string>> = { intakeZones: 'zone', flowerDropZones: 'dropZone' };
+/** 구역 목록: 흡입 구역 / 투입 방향 구역 (13-3) / 쐐기 구역 (24-1) — 같은 형식 · 같은 범위 */
+export type ZoneList = 'intakeZones' | 'flowerDropZones' | 'wedgeZones';
+export const ZONE_LISTS: readonly ZoneList[] = ['intakeZones', 'flowerDropZones', 'wedgeZones'];
+const ZONE_KEY_PREFIX: Readonly<Record<ZoneList, string>> = { intakeZones: 'zone', flowerDropZones: 'dropZone', wedgeZones: 'wedgeZone' };
+const ZONE_COUNT_CODE: Readonly<Record<ZoneList, string>> = { intakeZones: 'ZONE_COUNT', flowerDropZones: 'DROP_ZONE_COUNT', wedgeZones: 'WEDGE_ZONE_COUNT' };
 
-/** 틀린 입력 글자 키: zone.{번호}.{칸} (투입 방향 구역은 dropZone.{번호}.{칸}) */
+/** 틀린 입력 글자 키: zone.{번호}.{칸} (투입 방향 구역은 dropZone, 쐐기 구역은 wedgeZone 접두사) */
 export const zoneFieldKey = (index: number, field: ZoneField, list: ZoneList = 'intakeZones') => `${ZONE_KEY_PREFIX[list]}.${index}.${field}`;
 /** 그 목록 구역 칸의 틀린 글자 키인지 (구역 추가 / 삭제 / 프리셋으로 번호가 밀릴 때 지울 대상) */
 export const isZoneFieldKey = (key: string, list: ZoneList) => key.startsWith(`${ZONE_KEY_PREFIX[list]}.`);
@@ -343,7 +346,7 @@ export function profileLUTShooters(profile: RobotProfile): RobotLUTShooters {
   return out;
 }
 
-/** 구역 하나의 칸 값 바꾸기 (구역 목록 복사). list = 흡입 구역(기본) / 투입 방향 구역 */
+/** 구역 하나의 칸 값 바꾸기 (구역 목록 복사). list = 흡입 구역(기본) / 투입 방향 구역 / 쐐기 구역 */
 export function writeZone(profile: RobotProfile, index: number, patch: Partial<BumperZone>, list: ZoneList = 'intakeZones'): RobotProfile {
   const zones = profile.config[list].map((z, i) => (i === index ? { ...z, ...patch } : { ...z }));
   return { ...profile, config: { ...profile.config, [list]: zones } };
@@ -430,7 +433,7 @@ export function robotProfileIssues(profile: RobotProfile): RobotIssue[] {
   for (const list of ZONE_LISTS) {
     const zones = config[list];
     if (!Array.isArray(zones) || zones.length > MAX_INTAKE_ZONES) {
-      issues.push({ code: list === 'intakeZones' ? 'ZONE_COUNT' : 'DROP_ZONE_COUNT', message: `${list}: 0 ~ ${MAX_INTAKE_ZONES}` });
+      issues.push({ code: ZONE_COUNT_CODE[list], message: `${list}: 0 ~ ${MAX_INTAKE_ZONES}` });
       continue;
     }
     zones.forEach((zone, i) => {

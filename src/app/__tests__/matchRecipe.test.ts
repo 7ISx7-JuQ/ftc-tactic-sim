@@ -340,6 +340,35 @@ describe('저장 레시피 (10-3)', () => {
     expect('aimTolerance' in robot1.config || 'aimTolerance' in robot1.config.nectarShooter).toBe(false);
   }, TEST_TIMEOUT_MS);
 
+  it('G-3. (24-1) 쐐기 항목: 24-1 전에 저장한 파일(버전 2도)은 쐐기 없음 / 500 ms로 열림, 있으면 엄격 검사, 왕복', () => {
+    const NO_WEDGE: Change[] = (['robot1', 'robot2'] as const).flatMap(id => [[`setup.${id}.config.wedgeZones`, DEL], [`setup.${id}.config.wedgeDeployDelay`, DEL]] as Change[]);
+    for (const text of [edit(...NO_WEDGE), editV1(...NO_WEDGE)]) {
+      const old = parse(text);
+      expect(old.ok && old.warnings).toEqual([]);
+      expect(old.ok && old.recipe.setup).toEqual(sample().recipe.setup);
+      expect(old.ok && old.recipe.setup.robot1.config).toMatchObject({ wedgeZones: [], wedgeDeployDelay: 500 });
+    }
+
+    const zone = { side: 'FRONT', offset: 0, width: 6, depth: 4 };
+    const wedge = parse(edit(['setup.robot1.config.wedgeZones', [zone]], ['setup.robot1.config.wedgeDeployDelay', 250]));
+    expect(wedge.ok && wedge.recipe.setup.robot1.config).toMatchObject({ wedgeZones: [zone], wedgeDeployDelay: 250 });
+    if (wedge.ok) {
+      const again = parse(serializeMatchRecipe(wedge.recipe));
+      expect(again.ok && again.recipe.setup).toEqual(wedge.recipe.setup);
+    }
+
+    const error = (text: string) => {
+      const r = parse(text);
+      return r.ok ? null : r.error;
+    };
+    for (const change of [['wedgeZones', 'FRONT'], ['wedgeZones', [{ ...zone, side: 'TOP' }]], ['wedgeDeployDelay', '500']] as const) {
+      expect(error(edit([`setup.robot1.config.${change[0]}`, change[1]]))).toEqual({ code: 'INVALID_FIELD', field: 'setup.robot1' });
+    }
+    // 형식은 맞고 범위 밖 = 설정 검증
+    expect(error(edit(['setup.robot1.config.wedgeDeployDelay', 6000]))).toMatchObject({ code: 'INVALID_SETUP', issues: ['FIELD_wedgeDeployDelay'] });
+    expect(error(edit(['setup.robot1.config.wedgeZones', [{ ...zone, depth: 13 }]]))).toMatchObject({ code: 'INVALID_SETUP', issues: ['FIELD_wedgeZone.0.depth'] });
+  }, TEST_TIMEOUT_MS);
+
   it('H. (14-1a) 엔진 버전 1 파일의 BLUE 시나리오: 없는 시작 자세 = v1 BLUE 기본값(로봇 위치 유지), 지금 버전 파일은 그대로', () => {
     const v1 = parse(edit(['engineVersion', 1]));
     expect(v1.ok && v1.recipe.setup.scenario.r2Spawn).toEqual(LEGACY_BLUE_SPAWN_POSES.robot2);

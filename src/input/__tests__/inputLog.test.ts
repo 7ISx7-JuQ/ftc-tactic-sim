@@ -20,7 +20,7 @@ const cfg = (id: 'robot1' | 'robot2', over: Partial<RobotConfig> = {}): RobotCon
   intakeDelay: 100, canIntakeNectar: true, intakeZones: createIntakeZonePreset('FRONT', { length: 18, width: 18 }, 3),
   shooterDelay: 300, turretType: 'FIXED', turretRange: [0, 0],
   flowerSetupDelay: 500, flowerDropDelay: 200,
-  shooterSetup: 'SHARED', nectarShooter: { shooterDelay: 300, turretType: 'FIXED', turretRange: [0, 0] }, flowerDropZones: [], liftMaxSpeed: 0, maxControlledPieces: 4, ...over,
+  shooterSetup: 'SHARED', nectarShooter: { shooterDelay: 300, turretType: 'FIXED', turretRange: [0, 0] }, flowerDropZones: [], wedgeZones: [], wedgeDeployDelay: 500, liftMaxSpeed: 0, maxControlledPieces: 4, ...over,
 });
 const C1 = cfg('robot1'), C2 = cfg('robot2', { maxSpeed: 45, maxTurnRate: 3 });   // R2 제원을 달리해 복호화 스케일 확인
 const pose = (x: number, y: number, heading = 0): RobotPose => ({ x, y, heading });

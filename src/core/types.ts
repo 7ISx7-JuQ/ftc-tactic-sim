@@ -39,6 +39,9 @@ export interface RobotConfig {
   // 인테이크 구역 목록 (개수 무제한, 빈 배열 = 흡입 불가). 바닥 흡입과 FLOWER 하단 추출 모두 이 구역 기준
   // FRONT / ANY 등은 collision.ts의 createIntakeZonePreset()으로 생성
   intakeZones: BumperZone[];
+  // 쐐기 (FLOWER 빼오기 장치, 24-1. 엔진 적용은 24-2)
+  wedgeZones: BumperZone[]; // 편 쐐기가 닿는 범위 (인테이크 구역과 같은 형식, 깊이 = 차체 끝 ~ 편 쐐기 끝). 빈 배열 = 쐐기 없음
+  wedgeDeployDelay: number; // 쐐기를 다 펴는 데 걸리는 시간 (ms)
 
   // HIVE 득점 (슈터) 런타임 제원
   // 명중은 로봇 제원이 아니라 발사 판정(ShotJudge, 편차 궤적 1개)이 결정 (명세서 2.6.2)

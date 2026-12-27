@@ -229,7 +229,7 @@ describe('프리셋 파일 (10-2)', () => {
   const v1Robot = (profile: DraftValues['robot1']) => ({
     teamNumber: profile.teamNumber,
     teamName: profile.teamName,
-    config: { ...omit(profile.config, ['shooterSetup', 'nectarShooter', 'flowerDropZones', 'liftMaxSpeed', 'id']), aimTolerance: 0.07 },
+    config: { ...omit(profile.config, ['shooterSetup', 'nectarShooter', 'flowerDropZones', 'liftMaxSpeed', 'wedgeZones', 'wedgeDeployDelay', 'id']), aimTolerance: 0.07 },
     ballistics: omit(profile.ballistics, ['shooterLateralOffset', 'nectarShooter']),
   });
   // v2.0.0 항목을 모두 바꾼 로봇
@@ -357,5 +357,24 @@ describe('프리셋 파일 (10-2)', () => {
     const { profile } = sanitizeRobotPreset(raw, defaults.robot1, 'robot1');
     expect('aimTolerance' in profile.config || 'aimTolerance' in profile.config.nectarShooter).toBe(false);
     expect(JSON.parse(buildPresetFile('robot1', { ...custom, robot1: v2 })).data.config).not.toHaveProperty('aimTolerance');
+  });
+
+  it('N. (24-1) 쐐기 항목: 왕복, 없는 파일 = 쐐기 없음 / 500 ms (버전 2 파일도), 형식이 틀리면 그 항목만 기본값, 범위 밖 값은 그대로', () => {
+    const wedge = { wedgeZones: [{ side: 'FRONT' as const, offset: -2, width: 6, depth: 4 }, { side: 'BACK' as const, offset: 0, width: 5, depth: 3 }], wedgeDeployDelay: 350 };
+    const values: DraftValues = { ...custom, robot2: { ...custom.robot2, config: { ...custom.robot2.config, ...wedge } } };
+    const saved = parse(buildPresetFile('all', values), 'all');
+    expect(saved.ok && saved.preset.values).toEqual(values);
+    expect(PRESET_VERSION).toBe(2); // 항목이 늘어도 버전은 그대로
+
+    // 24-1 전에 저장한 버전 2 로봇 파일: 다른 항목은 그대로, 쐐기만 채움
+    const before = parse(file('ROBOT', { ...v2, config: omit(v2.config, ['wedgeZones', 'wedgeDeployDelay', 'id']) }, { presetVersion: 2 }), 'robot1');
+    expect(before.ok && before.preset.values.robot1).toEqual({ ...v2, config: { ...v2.config, wedgeZones: [], wedgeDeployDelay: 500 } });
+
+    const config = (c: object) => sanitizeRobotPreset({ config: c }, defaults.robot1, 'robot1').profile.config;
+    const zone = { side: 'LEFT', offset: 0, width: 5, depth: 3 };
+    const broken = config({ wedgeZones: [{ ...zone, side: 'TOP' }, zone, { ...zone, depth: '3' }], wedgeDeployDelay: 'slow' });
+    expect([broken.wedgeZones, broken.wedgeDeployDelay]).toEqual([[zone], 500]);
+    expect(config({ wedgeZones: 'FRONT' }).wedgeZones).toEqual([]);
+    expect(config({ wedgeDeployDelay: 9999 }).wedgeDeployDelay).toBe(9999); // 폼 검증(robotProfileIssues)이 오류로 알림
   });
 });

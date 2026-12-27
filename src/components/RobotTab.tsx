@@ -73,7 +73,10 @@ export interface RobotTabProps {
   library?: ReactNode;                              // 저장된 로봇 목록 (19-2b, 탭 맨 위)
 }
 
-type MainFieldKey = Exclude<NumberFieldKey, `nectar.${string}`>;
+// 쐐기 칸 / 구역 편집기는 24-4 (그 전에는 이 탭이 다루지 않음)
+type TabFieldKey = Exclude<NumberFieldKey, 'wedgeDeployDelay'>;
+type TabZoneList = Exclude<ZoneList, 'wedgeZones'>;
+type MainFieldKey = Exclude<TabFieldKey, `nectar.${string}`>;
 const LABELS: Readonly<Record<MainFieldKey, MessageKey>> = {
   width: 'robot.width',
   length: 'robot.length',
@@ -97,7 +100,7 @@ const LABELS: Readonly<Record<MainFieldKey, MessageKey>> = {
   headingNoiseRad: 'robot.headingNoiseRad',
   pitchNoiseRad: 'robot.pitchNoiseRad',
 };
-const labelKey = (key: NumberFieldKey): MessageKey => LABELS[(key.startsWith('nectar.') ? key.slice('nectar.'.length) : key) as MainFieldKey];
+const labelKey = (key: TabFieldKey): MessageKey => LABELS[(key.startsWith('nectar.') ? key.slice('nectar.'.length) : key) as MainFieldKey];
 
 // 숨는 슈터 칸의 틀린 글자 키 (구성 / 형식을 바꿔 칸이 사라질 때 지움 — 보이지 않는 칸이 탭을 막지 않도록)
 const slotTextKeys = (slot: ShooterSlot): string[] => [...SHOOTER_FIELD_KEYS.map(k => shooterFieldKey(slot, k)), ...SWEET_SPOT_AXES.map(a => sweetSpotFieldKey(a, slot))];
@@ -107,7 +110,7 @@ export default function RobotTab({ robotId, profile, fieldText, unit, lang, lock
   const { config } = profile;
   const setup = config.shooterSetup;
   const issues = robotProfileIssues(profile);
-  const num = (key: NumberFieldKey) => (
+  const num = (key: TabFieldKey) => (
     <NumberField
       key={key}
       id={`${robotId}-${key.replace('.', '-')}`}
@@ -252,7 +255,7 @@ export default function RobotTab({ robotId, profile, fieldText, unit, lang, lock
     );
   };
 
-  const zoneEditor = (list: ZoneList) => (
+  const zoneEditor = (list: TabZoneList) => (
     <ZoneEditor robotId={robotId} profile={profile} list={list} fieldText={fieldText} unit={unit} lang={lang} locked={locked} onEdit={onEdit} />
   );
   const spot = readSweetSpot(profile, alliance);
@@ -370,7 +373,7 @@ function IssueList({ issues, lang }: { issues: readonly RobotIssue[]; lang: Lang
   );
 }
 
-const ZONE_TEXT: Readonly<Record<ZoneList, { title: MessageKey; empty: MessageKey; emptyClass: string }>> = {
+const ZONE_TEXT: Readonly<Record<TabZoneList, { title: MessageKey; empty: MessageKey; emptyClass: string }>> = {
   intakeZones: { title: 'robot.intakeZones', empty: 'robot.noIntakeZones', emptyClass: 'form-warn' },
   flowerDropZones: { title: 'robot.dropZones', empty: 'robot.noDropZones', emptyClass: 'settings-note' },
 };
@@ -382,7 +385,7 @@ const ZONE_TEXT: Readonly<Record<ZoneList, { title: MessageKey; empty: MessageKe
 function ZoneEditor({ robotId, profile, list, fieldText, unit, lang, locked, onEdit }: {
   robotId: RobotId;
   profile: RobotProfile;
-  list: ZoneList;
+  list: TabZoneList;
   fieldText: Readonly<Record<string, string>>;
   unit: LengthUnit;
   lang: Language;

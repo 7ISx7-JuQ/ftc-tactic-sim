@@ -372,7 +372,10 @@ function strictRobot(raw: unknown, def: RobotProfile, id: RobotId, requireV2Item
   return containedIn({ ...profile, config }, upgraded) ? profile : null;
 }
 
-/** v2.0.0 로봇 항목이 모두 있는지 (형식 버전 2 파일, 값 형식은 정리 함수의 엄격 비교가 봄) */
+/**
+ * v2.0.0 로봇 항목이 모두 있는지 (형식 버전 2 파일, 값 형식은 정리 함수의 엄격 비교가 봄).
+ * 쐐기 항목(wedgeZones / wedgeDeployDelay, 24-1)은 넣지 않는다: 버전 2 파일을 이미 저장하기 시작한 뒤에 생겨, 넣으면 그 파일이 모두 거부된다
+ */
 function hasV2RobotItems(raw: Record<string, unknown>): boolean {
   const c = raw.config;
   const b = raw.ballistics;

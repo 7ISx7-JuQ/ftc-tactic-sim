@@ -328,4 +328,23 @@ describe('로봇 제원 폼 (09-9a)', () => {
     expect(per.map(s => [s.slot, s.pieces, s.muzzle])).toEqual([['MAIN', ['POLLEN'], { fwd: 4, right: 2 }], ['NECTAR', ['NECTAR'], { fwd: -1, right: -5 }]]);
     expect(per[1].aim).toBe(r1.config.nectarShooter);
   });
+
+  it('Q. (24-1) 쐐기: 기본 = 없음([]) / 500 ms, 구역은 흡입 구역과 같은 범위 · 0 ~ 8개 · 키 wedgeZone., 펴는 시간 정수 0 ~ 5000 ms, COPY TO는 깊은 복사', () => {
+    expect([r1.config.wedgeZones, r1.config.wedgeDeployDelay]).toEqual([[], 500]);
+    const zone = { side: 'FRONT' as const, offset: 0, width: 6, depth: 4 };
+    const wedge = { ...r1, config: { ...r1.config, wedgeZones: [zone] } };
+    expect(robotProfileIssues(wedge)).toEqual([]);
+    expect(zoneFieldKey(0, 'depth', 'wedgeZones')).toBe('wedgeZone.0.depth');
+    expect(isZoneFieldKey('wedgeZone.0.depth', 'wedgeZones') && !isZoneFieldKey('wedgeZone.0.depth', 'intakeZones') && !isZoneFieldKey('zone.0.depth', 'wedgeZones')).toBe(true);
+    const bad = writeZone(wedge, 0, { width: 2, depth: 13 }, 'wedgeZones');
+    expect(bad.config.intakeZones).toEqual(r1.config.intakeZones);
+    expect(robotProfileIssues(bad).map(i => i.code)).toEqual(['FIELD_wedgeZone.0.width', 'FIELD_wedgeZone.0.depth']);
+    const many = { ...r1, config: { ...r1.config, wedgeZones: Array.from({ length: MAX_INTAKE_ZONES + 1 }, () => zone) } };
+    expect(robotProfileIssues(many).map(i => i.code)).toEqual(['WEDGE_ZONE_COUNT']);
+    const delay = (ms: number) => robotProfileIssues(writeNumber(wedge, 'wedgeDeployDelay', ms)).map(i => i.code);
+    expect([delay(0), delay(5000), delay(-1), delay(5001), delay(250.5)]).toEqual([[], [], ['FIELD_wedgeDeployDelay'], ['FIELD_wedgeDeployDelay'], ['FIELD_wedgeDeployDelay']]);
+    const copied = copyRobotProfile(wedge, DEFAULT_DRAFT_VALUES.robot2, 'robot2');
+    expect(copied.config.wedgeZones).toEqual([zone]);
+    expect(copied.config.wedgeZones[0]).not.toBe(zone);
+  });
 });

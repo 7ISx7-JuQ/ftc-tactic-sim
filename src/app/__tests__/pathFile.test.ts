@@ -14,7 +14,7 @@ const date = new Date(2026, 11, 28, 10, 0, 0);
 const base = DEFAULT_DRAFT_VALUES.robot1.config;
 const config: RobotConfig = {
   ...base, width: 18, length: 18, intakeDelay: 100, shooterDelay: 300, flowerSetupDelay: 500, flowerDropDelay: 200, maxControlledPieces: 4, shooterSetup: 'SHARED',
-  intakeZones: [{ side: 'FRONT', offset: 0, width: 18, depth: 1 }], flowerDropZones: [], liftMaxSpeed: 0,
+  intakeZones: [{ side: 'FRONT', offset: 0, width: 18, depth: 1 }], flowerDropZones: [], wedgeZones: [], wedgeDeployDelay: 500, liftMaxSpeed: 0,
 };
 // FLOWER 2 (48, 2)를 보고 0.5 in 떨어져 선 자세
 const flower = FLOWER_CIRCLES[1];

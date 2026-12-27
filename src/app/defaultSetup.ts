@@ -26,6 +26,8 @@ const base = (id: 'robot1' | 'robot2', name: string): RobotConfig => ({
   canIntakeNectar: true,
   maxControlledPieces: 4,
   intakeZones: createIntakeZonePreset('FRONT', { length: 18, width: 18 }),
+  wedgeZones: [],
+  wedgeDeployDelay: 500,
   shooterSetup: 'SHARED',
   shooterDelay: 300,
   turretType: 'FIXED',

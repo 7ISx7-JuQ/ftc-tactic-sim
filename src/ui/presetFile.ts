@@ -101,6 +101,8 @@ export function presetFileName(row: PresetRow, applied: DraftValues, now: Date):
 // 2. 이전 형식 변환 (v1 → v2.0.0 로봇 프로필, 명세서 3.9 프리셋 파일)
 // ============================================================
 
+/** 쐐기 펴는 시간이 없는 데이터를 채우는 값 (ms, 24-1). 앱 기본값이 나중에 바뀌어도 이전 파일의 뜻이 바뀌지 않게 따로 둔다 */
+const LEGACY_WEDGE_DEPLOY_DELAY = 500;
 const AIM_KEYS = ['shooterDelay', 'turretType', 'turretRange'] as const;
 const SHOOTER_BALLISTICS_KEYS = ['dz', 'shooterPitch', 'shooterOffset', 'shooterLateralOffset', 'sweetSpot', 'v0NoisePercent', 'headingNoiseRad', 'pitchNoiseRad'] as const;
 
@@ -114,7 +116,7 @@ function pick(r: Record<string, unknown>, keys: readonly string[]): Record<strin
 /**
  * 로봇 프로필 데이터(파일 / 자동 보관의 날 값)의 없는 v2.0.0 항목을 v1 동작 값으로 채운다. 있는 항목은 그대로 둔다
  * (형식 검사는 정리 함수 / 엄격 해석이 함). shooterSetup = SHARED, NECTAR 슈터 = 그 데이터의 주 슈터 복사, 좌우 오프셋 0,
- * 투입 방향 구역 [], 리프트 주행 속도 0. 없어진 허용 조준 오차 aimTolerance(주 / NECTAR 슈터)는 버린다 (11-3). 원본은 바꾸지 않는다
+ * 투입 방향 구역 [], 리프트 주행 속도 0, 쐐기 없음([], 펴는 시간 기본값, 24-1). 없어진 허용 조준 오차 aimTolerance(주 / NECTAR 슈터)는 버린다 (11-3). 원본은 바꾸지 않는다
  */
 export function upgradeRobotProfileData(v: unknown): unknown {
   if (!isRecord(v)) return v;
@@ -125,6 +127,8 @@ export function upgradeRobotProfileData(v: unknown): unknown {
     if (c.nectarShooter === undefined) c.nectarShooter = pick(c, AIM_KEYS);
     if (c.flowerDropZones === undefined) c.flowerDropZones = [];
     if (c.liftMaxSpeed === undefined) c.liftMaxSpeed = 0;
+    if (c.wedgeZones === undefined) c.wedgeZones = [];
+    if (c.wedgeDeployDelay === undefined) c.wedgeDeployDelay = LEGACY_WEDGE_DEPLOY_DELAY;
     delete c.aimTolerance;
     if (isRecord(c.nectarShooter)) {
       const nectar: Record<string, unknown> = { ...c.nectarShooter };
@@ -169,7 +173,7 @@ function sanitizeAim(r: Record<string, unknown>, def: ShooterAimConfig): Shooter
 function sanitizeConfig(v: unknown, def: RobotConfig, id: RobotId): RobotConfig {
   const r = isRecord(v) ? v : {};
   const out = { ...clone(def), id } as RobotConfig;
-  const numKeys = ['width', 'length', 'maxSpeed', 'maxTurnRate', 'maxLinearAccel', 'maxAngularAccel', 'intakeDelay', 'maxControlledPieces', 'flowerSetupDelay', 'flowerDropDelay', 'liftMaxSpeed'] as const;
+  const numKeys = ['width', 'length', 'maxSpeed', 'maxTurnRate', 'maxLinearAccel', 'maxAngularAccel', 'intakeDelay', 'maxControlledPieces', 'flowerSetupDelay', 'flowerDropDelay', 'liftMaxSpeed', 'wedgeDeployDelay'] as const;
   for (const k of numKeys) out[k] = num(r[k], def[k]);
   if (typeof r.name === 'string') out.name = r.name;
   if (typeof r.canIntakeNectar === 'boolean') out.canIntakeNectar = r.canIntakeNectar;
@@ -178,6 +182,7 @@ function sanitizeConfig(v: unknown, def: RobotConfig, id: RobotId): RobotConfig 
   out.nectarShooter = sanitizeAim(isRecord(r.nectarShooter) ? r.nectarShooter : {}, def.nectarShooter);
   out.intakeZones = sanitizeZones(r.intakeZones, def.intakeZones);
   out.flowerDropZones = sanitizeZones(r.flowerDropZones, def.flowerDropZones);
+  out.wedgeZones = sanitizeZones(r.wedgeZones, def.wedgeZones);
   return out;
 }
 

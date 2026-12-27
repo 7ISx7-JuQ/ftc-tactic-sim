@@ -138,7 +138,7 @@ describe('SETTINGS / 자동 보관 (09-8b)', () => {
     expect(SETTINGS_VERSION).toBe(1);
     const wrap = (applied: unknown) => JSON.stringify({ version: SETTINGS_VERSION, settings: custom, applied });
     const omit = (o: object, keys: readonly string[]): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
-    const oldConfig = omit(defaults.robot1.config, ['shooterSetup', 'nectarShooter', 'flowerDropZones', 'liftMaxSpeed']);
+    const oldConfig = omit(defaults.robot1.config, ['shooterSetup', 'nectarShooter', 'flowerDropZones', 'liftMaxSpeed', 'wedgeZones', 'wedgeDeployDelay']);
     const oldBallistics = omit(defaults.robot1.ballistics, ['shooterLateralOffset', 'nectarShooter']);
     const stored = { ...defaults.robot1, config: { ...oldConfig, shooterDelay: 400, turretType: 'TURRET', turretRange: [-1, 1] }, ballistics: { ...oldBallistics, dz: 41 } };
     const back = parseStoredConfig(wrap({ ...defaults, robot1: stored }), defaults).applied;
@@ -150,6 +150,9 @@ describe('SETTINGS / 자동 보관 (09-8b)', () => {
       nectarShooter: { ...defaults.robot1.config.nectarShooter, shooterDelay: 400, turretType: 'TURRET', turretRange: [-1, 1] },
     });
     expect(back?.robot1.ballistics).toEqual({ ...defaults.robot1.ballistics, dz: 41, nectarShooter: { ...defaults.robot1.ballistics.nectarShooter, dz: 41 } });
+    // 24-1 전에 보관한 로봇: 쐐기 없음 / 500 ms로 채우고 나머지는 그대로
+    const beforeWedge = { ...stored, config: omit({ ...defaults.robot1.config, maxSpeed: 48 }, ['wedgeZones', 'wedgeDeployDelay']), ballistics: defaults.robot1.ballistics };
+    expect(parseStoredConfig(wrap({ ...defaults, robot1: beforeWedge }), defaults).applied?.robot1.config).toEqual({ ...defaults.robot1.config, maxSpeed: 48, wedgeZones: [], wedgeDeployDelay: 500 });
     // v2.0.0 항목이 있는 보관값은 그대로
     const v2 = { ...defaults.robot1, config: { ...defaults.robot1.config, shooterSetup: 'POLLEN_ONLY', liftMaxSpeed: 15 } };
     expect(parseStoredConfig(wrap({ ...defaults, robot1: v2 }), defaults).applied?.robot1).toEqual(v2);
