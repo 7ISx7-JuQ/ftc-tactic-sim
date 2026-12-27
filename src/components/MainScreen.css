@@ -613,6 +613,7 @@
 }
 .result-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: calc(var(--u) * 10);
 }
@@ -2396,11 +2397,11 @@
   justify-content: flex-end;
   gap: calc(var(--u) * 8);
 }
-/* 19-2b-2: 브라우저 저장 줄 = 안내 글자(왼쪽, 줄바꿈) + SAVE MATCH */
+/* 19-2b-2: 브라우저 저장 안내 글자 (동작 줄 왼쪽 빈자리, 23-3 — 낮은 창에서 REVIEW가 밀려나지 않게) */
 .result-save-notice {
   flex: 1;
-  text-align: right;
-  font-size: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 11);
+  line-height: 1.2;
   color: var(--text-muted);
 }
 .match-notice {
@@ -2450,7 +2451,7 @@
   left: 0;
   bottom: calc(100% + var(--u) * 10);
   z-index: 15;
-  width: calc(var(--u) * 420);
+  width: calc(var(--u) * 450); /* 23-3: 아래 버튼 3개가 한 줄에 */
   padding: calc(var(--u) * 10) calc(var(--u) * 8);
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -2475,7 +2476,7 @@
   max-height: calc(var(--u) * 360); /* 16-2: 가지 16개 — 10줄 남짓 보이고 나머지는 스크롤 */
   overflow-y: auto;
 }
-/* 목록 아래 EXPORT MATCH (15-3): 트리 전체 내보내기 */
+/* 목록 아래 버튼: EXPORT MATCH (15-3) / EXPORT PATH (23-3) / SAVE MATCH (19-2b-2) */
 .branch-popover-footer {
   display: flex;
   justify-content: flex-end;
@@ -2484,7 +2485,10 @@
   padding: calc(var(--u) * 6) calc(var(--u) * 4) 0;
   border-top: 1px solid var(--panel-border);
 }
-.branch-export svg {
+.main-screen .branch-export {
+  white-space: nowrap;
+}
+.main-screen .branch-export svg.lucide {
   width: calc(var(--u) * 14);
   height: calc(var(--u) * 14);
 }

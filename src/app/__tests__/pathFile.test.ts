@@ -1,4 +1,4 @@
-// 동선 파일 (명세서 5.4 동선 내보내기, 23-2)
+// 동선 파일 (명세서 3.9 동선 파일, 23-2)
 import { describe, expect, it } from 'vitest';
 import { fixedRateShotJudge } from '../../core/ballistics';
 import { FLOWER_CIRCLES } from '../../core/collision';

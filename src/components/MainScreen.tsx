@@ -33,6 +33,7 @@ import type { RobotLutView } from '../ui/lutView';
 import { DEFAULT_RNG_SEED } from '../core/simulationEngine';
 import { RecipeInputCache, buildMatchRecipe, parseMatchRecipe, recipeLoadTree, serializeMatchRecipe, verifyRecipe } from '../app/matchRecipe';
 import type { MatchComparison, MatchRecipe, RecipeWarning } from '../app/matchRecipe';
+import { buildPathFile, serializePathFile } from '../app/pathFile';
 import { AutosaveScheduler, autosaveSignature, createBrowserAutosave } from '../app/matchAutosave';
 import type { AutosaveStore } from '../app/matchAutosave';
 import { LIBRARY_KINDS, createBrowserLibrary, newLibraryId } from '../app/libraryStore';
@@ -52,7 +53,7 @@ import {
 import type { LibrarySummary } from '../ui/library';
 import LibrarySection from './LibrarySection';
 import type { LibrarySectionKind } from './LibrarySection';
-import { autosaveRestoreMessage, matchComputingText, matchFileName, matchImportConfirmMessage, matchImportErrorMessage, matchImportProgress, matchSummaryText, mismatchBanner, summaryFileName } from '../ui/matchFile';
+import { autosaveRestoreMessage, matchComputingText, matchFileName, matchImportConfirmMessage, matchImportErrorMessage, matchImportProgress, matchSummaryText, mismatchBanner, pathFileName, summaryFileName } from '../ui/matchFile';
 import type { MatchImportError } from '../ui/matchFile';
 import { t } from '../ui/i18n';
 import type { Language } from '../ui/i18n';
@@ -797,6 +798,16 @@ export default function MainScreen({ services = BROWSER_SERVICES }: { services?:
     const state = current.totalScore !== null ? { total: current.totalScore } : { headTick: current.headTick };
     downloadTextFile(matchFileName(now, status.alliance, state, fileBranchNumber(status), status.branches.length), serializeMatchRecipe(recipe));
   };
+  // 동선 파일 (23-3): 지금 가지의 틱별 위치 / 행동 / 사건 (바깥 변환기용). 기록된 프레임을 읽기만 한다
+  const exportPath = () => {
+    const frames = c()?.pathSource();
+    const current = status && currentBranchInfo(status);
+    if (!frames || !status || !current) return;
+    const now = new Date();
+    const file = buildPathFile({ frames, alliance: status.alliance, createdAt: now, robots: { robot1: drafts.applied.robot1, robot2: drafts.applied.robot2 } });
+    const state = current.totalScore !== null ? { total: current.totalScore } : { headTick: current.headTick };
+    downloadTextFile(pathFileName(now, status.alliance, state, fileBranchNumber(status)), serializePathFile(file));
+  };
   const exportSummary = () => {
     const result = status?.result;
     if (!result || !status) return;
@@ -1279,6 +1290,7 @@ export default function MainScreen({ services = BROWSER_SERVICES }: { services?:
       });
     },
     exportMatch,
+    exportPath,
     saveMatch: libraryItems ? saveMatchFromMenu : undefined,
   };
 
@@ -1525,6 +1537,7 @@ export default function MainScreen({ services = BROWSER_SERVICES }: { services?:
         <ResultPopup result={status.result} alliance={status.alliance} teams={{ robot1: drafts.applied.robot1, robot2: drafts.applied.robot2 }} lang={lang} onReview={() => c()?.closeResult()}
           onRestart={newMatch}
           onExportMatch={exportMatch}
+          onExportPath={exportPath}
           onSaveMatch={libraryItems ? saveMatchFromResult : undefined}
           saveNotice={matchSaveNotice?.endSeq === status.endSeq ? matchSaveNotice.text : null}
           onExportSummary={exportSummary}

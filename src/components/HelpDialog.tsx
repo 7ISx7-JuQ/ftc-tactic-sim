@@ -11,7 +11,7 @@ import { robotLabel } from '../ui/mainScreenModel';
 const SECTIONS: readonly { title: MessageKey; items: readonly MessageKey[] }[] = [
   { title: 'help.start.title', items: ['help.start.1', 'help.start.2', 'help.start.3', 'help.start.4'] },
   { title: 'help.review.title', items: ['help.review.1', 'help.review.2', 'help.review.3'] },
-  { title: 'help.files.title', items: ['help.files.1', 'help.files.2', 'help.files.3'] },
+  { title: 'help.files.title', items: ['help.files.1', 'help.files.2', 'help.files.4', 'help.files.3'] },
   { title: 'help.notes.title', items: ['help.notes.1', 'help.notes.2'] },
 ];
 

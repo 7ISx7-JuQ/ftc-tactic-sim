@@ -53,6 +53,13 @@ function unmount(): void {
 const timerText = () => document.querySelector('.timer-value')?.textContent; // 좌측 패널 타이머 (보는 틱 기준)
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
+// 버튼 줄이 칸 안에 들어가는지 (오른쪽 정렬이라 넘치면 첫 버튼이 왼쪽으로 밀려 잘림)
+function expectRowsFit(selector: string): void {
+  const rows = [...document.querySelectorAll(selector)];
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.firstElementChild!.getBoundingClientRect().left).toBeGreaterThanOrEqual(row.getBoundingClientRect().left);
+}
+
 beforeEach(() => {
   localStorage.clear(); // 설정 자동 보관 (3.8항) — 테스트마다 기본값에서 시작
   mount();
@@ -878,7 +885,7 @@ describe('경기 흐름', () => {
     expect(timerText()).toBe('2:00');
   });
 
-  it('경기 파일 (15-3): 가지 목록 EXPORT MATCH = 트리 전체(미종료 포함) → NEW → 경기 줄 IMPORT(가지 수 확인) → 재계산 → 보던 가지 머리에서 일시정지', async () => {
+  it('경기 파일 (15-3) / 동선 파일 (23-3): 가지 목록 EXPORT MATCH = 트리 전체(미종료 포함), EXPORT PATH = 지금 가지를 머리까지 → NEW → 경기 줄 IMPORT(가지 수 확인) → 재계산 → 보던 가지 머리에서 일시정지', async () => {
     // 다운로드 / 파일 선택창 가로채기: 내려받은 글자를 그대로 불러오기 파일로 돌려준다
     let saved: { name: string; text: Promise<string> } | null = null;
     const createObjectURL = URL.createObjectURL;
@@ -925,6 +932,21 @@ describe('경기 흐름', () => {
       const file = JSON.parse(await saved!.text);
       expect(file.branches).toHaveLength(2);
       expect(file.current).toBe(2);
+
+      // EXPORT PATH (23-3): 되감아 보고 있어도 지금 가지의 머리까지, 가지 수 없는 파일 이름, 메뉴가 닫힘
+      const headTick = file.branches[1].headTick;
+      const matchSaved = saved;
+      await userEvent.click(button('Back 1 tick'));
+      await userEvent.click(page.getByRole('button', { name: /Branch 2/ }));
+      expectRowsFit('.branch-popover-footer');
+      await userEvent.click(button('EXPORT PATH'));
+      await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+      expect(saved!.name).toMatch(new RegExp(`^tacticsim-path_\\d{8}-\\d{4}_(RED|BLUE)_${head!.replace(':', '-')}_b2\\.json$`));
+      const path = JSON.parse(await saved!.text);
+      expect(path).toMatchObject({ format: 'ftc-tactic-sim/path', headTick });
+      expect(path.robots.robot1.samples).toHaveLength(headTick + 1);
+      expect(path.robots.robot2.samples).toHaveLength(headTick + 1);
+      saved = matchSaved; // 아래 IMPORT는 경기 파일로
 
       // NEW → 경기 전 → 경기 줄 IMPORT → 확인창에 가지 수 → Enter
       await userEvent.click(button('NEW'));
@@ -986,6 +1008,32 @@ describe('경기 흐름', () => {
       // 지금 가지 칩을 다시 눌러도 그대로
       await userEvent.click(popup.getByRole('button', { name: /Main/ }));
       expect(header()).toBe('Main');
+
+      expectRowsFit('.result-export-row');
+      // EXPORT PATH (23-3): 지금 보이는 가지(원본), 0:00까지 (정착 구간 제외), 팝업은 그대로
+      const createObjectURL = URL.createObjectURL;
+      const anchorClick = HTMLAnchorElement.prototype.click;
+      const saved: { name: string; blob: Blob }[] = [];
+      let blob: Blob | null = null;
+      URL.createObjectURL = (b: Blob | MediaSource) => {
+        blob = b as Blob;
+        return 'blob:test';
+      };
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        saved.push({ name: this.download, blob: blob! });
+      };
+      try {
+        await userEvent.click(popup.getByRole('button', { name: 'EXPORT PATH' }));
+      } finally {
+        URL.createObjectURL = createObjectURL;
+        HTMLAnchorElement.prototype.click = anchorClick;
+      }
+      expect(saved).toHaveLength(1);
+      expect(saved[0].name).toMatch(/^tacticsim-path_\d{8}-\d{4}_(RED|BLUE)_\d+pts\.json$/);
+      const path = JSON.parse(await saved[0].blob.text());
+      expect(path.headTick).toBe(MATCH_TICKS);
+      expect(path.robots.robot1.samples).toHaveLength(MATCH_TICKS + 1);
+      await expect.element(popup).toBeVisible();
 
       // REVIEW → 원본 복기 (가지 목록 버튼 = 원본)
       await userEvent.click(button('REVIEW'));

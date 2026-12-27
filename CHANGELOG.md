@@ -54,6 +54,7 @@ Match results differ from 1.x: the engine rules and several field values changed
 
 - 1.x match files open with an "engine version differs" warning and are recalculated with the 2.0 rules.
 - 1.x presets load; the new robot fields are filled with values that behave like 1.x.
+- **EXPORT PATH:** save where the robots went and what they did in the current branch as a JSON file for external tools such as an auto converter (it cannot be imported back).
 - The aim tolerance field was removed.
 
 ## 1.0.0
@@ -116,6 +117,7 @@ First release.
 
 - 1.x 경기 파일은 "엔진 버전 다름" 경고와 함께 열리고 2.0 규칙으로 다시 계산됩니다.
 - 1.x 프리셋을 불러올 수 있습니다. 새 로봇 항목은 1.x처럼 동작하는 값으로 채워집니다.
+- **동선 내보내기:** 지금 가지에서 로봇이 간 길과 한 동작을 JSON 파일로 저장합니다. 오토 변환기 같은 바깥 프로그램용이며 다시 불러올 수 없습니다.
 - 허용 조준 오차 항목이 없어졌습니다.
 
 ## 1.0.0
