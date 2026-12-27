@@ -15,6 +15,7 @@ import {
   matchImportProgress,
   matchSummaryText,
   mismatchBanner,
+  pathFileName,
   summaryFileName,
 } from '../matchFile';
 import type { MatchImportError } from '../matchFile';
@@ -168,6 +169,9 @@ describe('경기 파일 화면 규칙 (10-4)', () => {
     expect(matchFileName(date, 'RED', { total: 95 }, 3, 4)).toBe('tacticsim-match_20260930-1432_RED_95pts_b3_4br.json');
     expect(matchFileName(date, 'RED', { headTick: 3000 }, null, 2)).toBe('tacticsim-match_20260930-1432_RED_1-00_2br.json');
     expect(summaryFileName(date, 'BLUE', 0)).toBe('tacticsim-summary_20260930-1432_BLUE_0pts.txt');
+    // 동선 파일 (23-2): 같은 규칙, 가지 수 없음
+    expect(pathFileName(date, 'RED', { total: 87 })).toBe('tacticsim-path_20260930-1432_RED_87pts.json');
+    expect(pathFileName(date, 'BLUE', { headTick: 1500 }, 3)).toBe('tacticsim-path_20260930-1432_BLUE_1-30_b3.json');
   });
 
   it('F. 요약 텍스트: 결과 팝업과 같은 근거 / RP 규칙, 가지 이름은 있을 때만, 현재 화면 언어', () => {

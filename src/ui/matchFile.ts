@@ -134,14 +134,22 @@ const fileStem = (date: Date, alliance: 'RED' | 'BLUE', total: number, branchNum
 /** 경기 파일 이름의 지금 가지 상태 (15-3): 끝난 가지 = 총점, 미종료 = 머리 틱 (남은 시간 M-SS로 씀) */
 export type MatchFileState = { total: number } | { headTick: number };
 
+/** 지금 가지 상태 글자: 끝났으면 {총점}pts, 아니면 머리의 남은 시간 {M-SS} (경기 / 동선 파일 공용) */
+const fileState = (state: MatchFileState): string =>
+  'total' in state ? `${state.total}pts` : formatMatchTime((MATCH_TICKS - state.headTick) * DT).replace(':', '-');
+
 /**
  * 경기 파일 이름 (15-3, 트리 전체): tacticsim-match_{YYYYMMDD-HHmm}_{진영}_{지금 가지 상태}[_b{번호}][_{가지 수}br].json
  * 지금 가지 상태 = 끝났으면 {총점}pts, 아니면 머리의 남은 시간 {M-SS}. _b{번호} = 지금 가지가 원본이 아닐 때, _{가지 수}br = 가지가 2개 이상일 때
  */
 export function matchFileName(date: Date, alliance: 'RED' | 'BLUE', state: MatchFileState, branchNumber: number | null = null, branchCount = 1): string {
-  const head = 'total' in state ? `${state.total}pts` : formatMatchTime((MATCH_TICKS - state.headTick) * DT).replace(':', '-');
   const tail = `${branchNumber !== null ? `_b${branchNumber}` : ''}${branchCount >= 2 ? `_${branchCount}br` : ''}`;
-  return safeFileName(`tacticsim-match_${fileTimestamp(date)}_${alliance}_${head}${tail}.json`);
+  return safeFileName(`tacticsim-match_${fileTimestamp(date)}_${alliance}_${fileState(state)}${tail}.json`);
+}
+
+/** 동선 파일 이름 (23-2, 지금 가지): tacticsim-path_{YYYYMMDD-HHmm}_{진영}_{지금 가지 상태}[_b{번호}].json — 경기 파일과 같은 규칙, 가지 수는 뺌 */
+export function pathFileName(date: Date, alliance: 'RED' | 'BLUE', state: MatchFileState, branchNumber: number | null = null): string {
+  return safeFileName(`tacticsim-path_${fileTimestamp(date)}_${alliance}_${fileState(state)}${branchNumber !== null ? `_b${branchNumber}` : ''}.json`);
 }
 
 /** 요약 파일 이름: 경기 파일과 같은 이름의 tacticsim-summary_….txt */

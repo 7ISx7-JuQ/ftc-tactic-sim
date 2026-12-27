@@ -939,14 +939,18 @@ describe('앱 컨트롤러 (명세서 3.8, 09-6c — 08-7 하네스 흐름 이�
     assert(h.loadMatch(loadSetup, single) === null && h.beginLoadMatch(loadSetup, single) === null, 'loadMatch refused during a match');
     h.reset();
     frames.advance(VIEW_ANIMATION_MS + 50);
-    assert(h.status().phase === 'SETUP' && h.status().branchName === null && h.recipeSource() === null, 'NEW: branch name cleared, no recipe source');
+    assert(h.status().phase === 'SETUP' && h.status().branchName === null && h.recipeSource() === null && h.pathSource() === null, 'NEW: branch name cleared, no recipe / path source');
     h.start();
     frames.advance(VIEW_ANIMATION_MS + 50);
     frames.advance(1000, 20);
-    assert(h.status().loopState === 'RUNNING' && h.recipeSource() === null, 'running: no recipe source');
+    assert(h.status().loopState === 'RUNNING' && h.recipeSource() === null && h.pathSource() === null, 'running: no recipe / path source');
     h.pause();
     const paused = h.recipeSource();
     assert(!!paused && paused.branches[0].record.headTick === h.status().headTick && paused.branches[0].inputs.robot1.length === h.status().headTick * 4, 'paused unfinished match: recipe source up to the head');
+    // 23-2 동선 재료: 되감아 보고 있어도 머리까지
+    const pausedHead = h.status().headTick;
+    h.setViewTick(5);
+    assert(h.status().tick === 5 && h.pathSource()!.length === pausedHead + 1 && h.pathSource()!.at(-1)!.tick === pausedHead, 'paused unfinished match: path source up to the head while viewing tick 5');
     h.dispose();
   }, FULL_MATCH_TIMEOUT_MS);
 
@@ -997,6 +1001,8 @@ describe('앱 컨트롤러 (명세서 3.8, 09-6c — 08-7 하네스 흐름 이�
     assert(b.headTick === MATCH_TICKS && b.ended && b.totalScore === total, 'branch list: head 6000, judged score');
     const root = h.recipeSource()?.branches[0];
     assert(root!.record.headTick === MATCH_TICKS && root!.record.result!.totalScore === total && root!.record.checksums.length === 121, 'recipe record: head 6000, judged result');
+    const path = h.pathSource()!;
+    assert(path.length === MATCH_TICKS + 1 && path.at(-1)!.tick === MATCH_TICKS && path.at(-1)!.scoreBreakdown === null, 'path source stops at 0:00 (settle frames excluded, 23-2)');
     h.dispose();
   }, FULL_MATCH_TIMEOUT_MS);
 

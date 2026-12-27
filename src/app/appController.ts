@@ -543,6 +543,15 @@ export class AppController {
     return { branches, current: currentBranch(this.tree).number, nextNumber: this.tree.nextNumber };
   }
 
+  /**
+   * 동선 내보내기 재료 (명세서 5.4 동선 내보내기, 23-2): 지금 가지의 기록된 프레임 0틱 ~ 입력 머리 (0:00 뒤 정착 구간 제외, 보는 틱과 무관).
+   * 부를 수 있는 때는 경기 내보내기(recipeSource)와 같다 — 경기 중이고 진행 중이 아닐 때, 아니면 null
+   */
+  pathSource(): readonly DeepReadonly<TimelineFrame>[] | null {
+    if (this.phase !== 'MATCH' || this.loop.state === 'RUNNING') return null;
+    return this.engine.timeline.slice(0, this.inputHeadTick() + 1);
+  }
+
   /** 떠난 가지의 적용 입력 기록: 입력 사본은 불변이라 같은 배열을 돌려준다 (자동 저장의 RecipeInputCache가 정체성으로 재사용) */
   private leftBranchRecords(inputs: BranchInputs): Record<RobotId, Int8Array> {
     let records = this.leftRecords.get(inputs);
